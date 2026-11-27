@@ -1,0 +1,1219 @@
+{
+  "name": "MailGate Core v2.19",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## ⓪ CONFIG DB (sumber data, v2.0)\nNode **`Config DB`** hanya penanda (`db_schema = mailgate`). Semua node data memakai credential **Postgres** bernama **MailGate Postgres** dan tabel di schema `mailgate`.\n\n**Pertama kali:** jalankan `db/mailgate_schema.sql` lalu `db/mailgate_seed.sql` (data awal: gateway, admin dashboard), lalu pilih credential Postgres di 10 node data (Get ..., Save ..., Update Ticket).",
+        "height": 300,
+        "width": 540
+      },
+      "id": "26e3c243-df13-48cf-a3cc-fb634c0215bd",
+      "name": "Catatan ⓪ CONFIG DB",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -496,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ④ KIRIM & SIMPAN (v2.0 PostgreSQL)\nSemua node Postgres = **Execute Query** dengan parameter `$1..$n` (Query Parameters = array `={{ [String($json.<kolom> ?? ''), ...] }}`, aman dari SQL injection):\n`Save Thread` = INSERT `mailgate.threads` ON CONFLICT (ticket_id) DO NOTHING; `Save Guest` = INSERT ... ON CONFLICT (guest_key) DO UPDATE; `Save Message` = INSERT `mailgate.messages`; `Update Ticket` = UPDATE `mailgate.threads` WHERE ticket_id = $1.\n`newThread=true` & `newGuests` hanya di item pertama tiap email. Gmail Send: To = `{{ $json.to }}`, CC = `{{ $json.cc }}`, retry + continue on error.",
+        "height": 280,
+        "width": 820
+      },
+      "id": "c074bb0d-de73-4a7e-bfa3-4242cb899c22",
+      "name": "Catatan ④ KIRIM & SIMPAN",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1184,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ③ ROUTING (Code node JavaScript)\nMembaca tiap tab lewat `$('Get ...').all()`, menentukan peran (customer/partner/guest), tiket & guest, lalu menyiapkan semua email keluar. Nama node `Get ...` & `Gateway Inbox (Gmail)` JANGAN diganti (dipakai di kode). Lihat komentar di kode.",
+        "height": 300,
+        "width": 260
+      },
+      "id": "121d57f0-d96f-4566-8da0-59abc7eb724e",
+      "name": "Catatan ③ ROUTING",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        896,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ② BACA POSTGRESQL (v2.3, dioptimalkan)\n`Baca Data` = 1 query untuk gateway, customers, partners, threads -> `Kandidat Tiket` (Code) menentukan tiket yang mungkin dipakai email ini (ID tiket di email atau subjek sama) -> `Baca Riwayat` = guest & messages **hanya untuk tiket kandidat** (+ daftar ID guest untuk cek ID unik).\nDulu 6 query berurutan membaca seluruh tabel; sekarang 2 query dan riwayat tidak ikut membesar seiring jumlah pesan. Logika routing di `Route & Build Emails` tidak berubah.",
+        "height": 420,
+        "width": 820
+      },
+      "id": "1f8de457-5e10-4817-b56c-bb9b58df2df7",
+      "name": "Catatan ② BACA POSTGRES",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        64,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ① TERIMA EMAIL\nGmail Trigger polling tiap menit (`in:inbox -from:me`, unduh lampiran). Semua email dalam satu poll diproses (urut tanggal).\nLalu `Config DB` -> rantai Get (PostgreSQL).",
+        "height": 260,
+        "width": 260
+      },
+      "id": "6635125b-ea17-4e6e-a391-9d3f00cc4909",
+      "name": "Catatan ① TERIMA EMAIL",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -784,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## MAILGATE (Customer ⇄ Partner) - MailGate Core v2.19 (POSTGRESQL = PUSAT DATA + RIWAYAT)\n**v2.19 (server x): tanpa filter customer.** Setiap email masuk ke gateway (selain dari partner) diteruskan ke partner sebagai tiket, walau pengirimnya tidak terdaftar di tabel customers; masa layanan tidak dicek. Identitas partner tetap disamarkan. Dilewati: alamat gateway sendiri, balasan otomatis, mailer-daemon/postmaster/no-reply.\n**v2.18 (server x):** credential Gmail gateway = **MailGate 2.0 - customs-tax@altruist-anagata.com** (Gateway Inbox, kirim ke customer/partner, alert). Isi `gateway_email` di tabel gateway dengan alamat yang sama.\n**v2.17 (server x - Hostinger):** `CFG_PUBLIC_BASE` = https://mailgate.altruist-anagata.com (logo Partner di signature HTML dari Worker mailgate-x, bukan domain DikodeWorks).\n**v2.16:** susunan node dirapikan otomatis dari koneksi (tools/layout_v216.py): tiap alur satu blok kiri -> kanan, jalur utama lurus, cabang di bawahnya, catatan di atas bagiannya. Logika tidak berubah.\n**v2.15:** halaman publik **Open Ticket dihapus** (webhook GET `mailgate-form` & `mailgate-form-departments`); webhook POST `mailgate-form-submit` tetap untuk portal customer.\n**v2.14:** **Partner default** dinamis (bawaan DikodeWorks, bisa diubah namanya di Dashboard): anggota tanpa Partner masuk Partner default; daftar Partner tujuan Open Ticket diurutkan Partner default dulu.\n**v2.13:** **ID Pelanggan opsional** untuk tiket portal / Open Ticket: email customer terdaftar (masa layanan aktif) cukup; bila ID diisi tetap harus cocok dengan email. Open Ticket v1.5.\n**v2.12:** istilah Departement -> **Partner**; **signature HTML per Partner** (logo + nama anggota yang membalas otomatis) di balasan partner ke customer; webhook `mailgate-logo` (logo publik lewat Worker /logo/<key>); Open Ticket v1.4.\n**v2.11:** fitur **eskalasi dihapus** (node Cek/Baca/Susun/Kirim/Catat Eskalasi dibuang); tabel eskalasi tidak dipakai lagi.\n**v2.10:** webhook GET `mailgate-form-departments` (daftar Departement untuk Open Ticket v1.3); pesan Customer ID berbahasa Indonesia = **ID Pelanggan**.\n**v2.9:** halaman `mailgate-form` (node `Kirim Halaman Form`) = `web/open-ticket.html` v1.2 dengan isian Customer ID.\n**v2.8:** tiket form / portal diautentikasi dengan **Customer ID** (terdaftar, cocok dengan email, masa layanan aktif); gagal = tidak diteruskan. Butuh skema v1.7.\n**v2.7:** divisi dinamis: nama divisi apa pun yang dibuat admin di Dashboard > Eskalasi dikenali routing & eskalasi (tanpa beda huruf besar/kecil).\n**v2.6:** divisi team **Customer Service / Technical Support**: tiket dari portal / form memilih divisi -> email customer hanya ke team divisi itu (`threads.division`); tiket email biasa = semua team; eskalasi per divisi. Butuh skema v1.6.\n**v2.5:** `Baca Eskalasi` tidak menghentikan workflow bila tabel eskalasi belum ada (dilewati sampai tabel dibuat).\n**v2.4:** eskalasi berjenjang 3 tahap (Lead / Supervisor / Manager) untuk tiket yang belum dibalas partner - diatur di Dashboard > Eskalasi; heartbeat juga dicatat saat workflow di-publish/diaktifkan.\n**v2.3:** optimasi: 6 node Get -> `Baca Data` + `Kandidat Tiket` + `Baca Riwayat` (guest & messages hanya tiket kandidat); heartbeat 30 menit (hemat CU-jam Neon); retry 1 detik.\n**v2.2:** heartbeat (`Heartbeat` -> `Catat Status`) ke `mailgate.service_status` untuk menu Deployment Dashboard v4.2; butuh skema v1.2.\n**v2.1:** tanpa migrasi dari Google Sheet - semua tabel dibuat baru (`db/mailgate_schema.sql`) dan data awal dari `db/mailgate_seed.sql`; dipakai bersama Dashboard v4.0 & Simulation v2.0 (semua PostgreSQL). Logika sama dengan v2.0.\n**v2.0:** sumber data masuk & keluar pindah dari Google Sheet ke **PostgreSQL** (schema `mailgate`, skema `db/mailgate_schema.sql`). 10 node Google Sheets diganti node Postgres dengan nama sama: 6 `Get ...` (Execute Query SELECT), `Save Thread` (INSERT ON CONFLICT DO NOTHING), `Save Guest` (upsert guest_key), `Save Message` (INSERT), `Update Ticket` (UPDATE); semua Execute Query berparameter $1..$n. `Config Sheet` -> `Config DB`. Kolom & logika routing sama dengan v1.39 (email, form, portal, lampiran). Credential: **Gmail OAuth2** + **Postgres** (MailGate Postgres).\n**v1.39:** lampiran (gambar / file) dari halaman Open Ticket & portal customer: `files[]` base64 di `mailgate-form-submit` -> node Form Open Ticket membuat binary `attachment_N` (maks. 5 file, 5 MB/file, 10 MB total, file program ditolak) -> diteruskan ke semua partner seperti lampiran email; konfirmasi customer mencantumkan nama lampiran. Lampiran lewat email (customer -> partner & partner -> customer) tetap diteruskan seperti sebelumnya.\n**v1.38:** halaman form `GET /webhook/mailgate-form` diganti halaman Open Ticket baru (HTML5 responsif, ID/EN, nomor tiket + salin, sama dengan `web/open-ticket.html` & Worker `/open-ticket`). Webhook `mailgate-form-submit` juga dipakai portal customer di MailGate Dashboard v3.5 (email pengirim dari akun customer). Routing sama dengan v1.37.\n**v1.37:** nama file tetap `MailGate Core.json` (versi ditulis di nama workflow); routing sama dengan v1.36; sheet gid 1212220040. Dipakai bersama MailGate Dashboard v2.8 & MailGate Simulation v1.37.\n**v1.36:** routing sama dengan v1.35; node Google Sheets retry 3x jeda 5 detik agar tahan batas kuota Google Sheets (dipakai bersama Dashboard v2.4 & Simulasi v1.36).\n**Tujuan:** satu mailbox Gmail sebagai gerbang. Email customer di-broadcast ke semua partner; balasan partner diteruskan ke customer dengan identitas & signature disamarkan. Alamat di luar tabel yang di-CC menjadi **guest** dan tetap ada di percakapan.\n\n**Arsitektur v1.15** - SEMUA data di 1 Google Sheet (6 tab):\n`Gateway Inbox (Gmail)` -> `Config Sheet` -> `Get Gateway` -> `Get Customers` -> `Get Partners` -> `Get Threads` -> `Get Guests` -> `Get Messages` -> `Route & Build Emails` -> kirim (`Ada Lampiran?` -> `Gmail Send`/`Gmail Send (dengan lampiran)`) + simpan (`Thread Baru?` -> `Save Thread`; `Ada Guest Baru?` -> `Pecah Guest` -> `Save Guest`; `Simpan Pesan?` -> `Save Message`; `Update Tiket?` -> `Update Ticket`).\nNode Route membaca data tiap tab langsung lewat `$('Get ...').all()` - tidak ada Merge, tidak ada data di dalam kode.\n\n**Setup cepat (v2.1)**\n1. Credential: **Gmail OAuth2** (akun gateway) & **Postgres** bernama `MailGate Postgres` (user dengan hak SELECT/INSERT/UPDATE di schema `mailgate`).\n2. Jalankan `db/mailgate_schema.sql` (8 tabel: gateway, customers, partners, threads, guest, messages, users, simulasi; kolom sama dengan tab Google Sheet lama).\n3. Jalankan `db/mailgate_seed.sql` (gateway + admin dashboard), lalu isi customers & partners lewat Dashboard v4.0 (Management). Tidak ada migrasi dari Google Sheet: tabel dibuat baru.\n4. Pilih credential Postgres di 10 node data, nonaktifkan MailGate Core v1.x, lalu aktifkan v2.1.\n\n**Stabil di eksekusi ke-2, ke-3, dst. (v1.14):** Save memakai **Cell Format = RAW** (subjek `+62...`/`=...` tidak jadi rumus #ERROR!, ID `012345` tidak kehilangan nol, tanggal tidak diubah); semua node Sheets **retry 3x / 5 dtk** (batas kuota Google API); Get memakai `executeOnce` + `alwaysOutputData` (tab kosong tetap aman); header kolom & baris kosong/`row_number` dinormalisasi; baris contoh example.com diabaikan; error 1 email -> alert admin, email lain jalan.\n\n**Riwayat percakapan (v1.15):** setiap email keluar memuat SELURUH riwayat tiket (urut dari pesan pertama), tiap pesan: `Subtitle : <subjek>` / `To : <gateway>` / isi, dipisah `--`. Riwayat disusun dari tab **Messages** (bukan kutipan klien) -> identitas partner tidak bocor, tidak dobel. Partner hanya melihat pesan customer/guest + balasannya sendiri. **v1.16:** untuk customer & guest tiap pesan diawali kotak keterangan `Partner Name : <nama> <alamat gateway>` / `Customer Name : <nama> <email>` + `Date : ... (GMT+7)`; partner juga memakai keterangan yang sama (v1.24). Pengaturan: `CFG_HISTORY*`, `CFG_TZ_*` di node Route.\n\n**Konsep tiket:** email pertama tiket baru = subjek apa adanya; semua balasan = `Re: <subjek dasar>`. ID tiket = hash message-id (6 karakter, dicek unik). Balasan partner dicocokkan lewat `Ticket Number` di kutipan, baru subjek (ambigu antar-customer -> alert, tidak diteruskan). Reply-To = gateway_email POLOS.\n\n**Changelog:** v1.0-v1.8 (lihat xlsx) | v1.9 Reply-To polos, CC opsional | v1.10 Code JS | v1.11 multi-email per poll, CC guest tidak ke partner, routing Ticket Number, ID tiket hash | v1.12 Data Table | v1.13 Neon Postgres | **v1.14: kembali ke Google Sheet sebagai pusat data (5 tab, termasuk Gateway/Customers/Partners), rantai Get berurutan + `$()` di Route, Cell Format RAW, retry Sheets, normalisasi header/baris. Uji: 23 skenario / 69 check, termasuk 6 eksekusi berurutan.** | **v1.15: riwayat percakapan lengkap di setiap email (tab Messages + node Get Messages, Simpan Pesan?, Save Message); kutipan klien dibuang dari isi yang disimpan; pesan tidak dobel saat retry. Uji: 25 skenario / 87 check.** | **v1.16: kotak keterangan pengirim + tanggal GMT+7 di riwayat untuk customer/guest (alamat partner tetap disamarkan). Uji: 26 skenario / 94 check.** | **v1.17: node `Config Sheet` menyimpan URL Google Sheet; 9 node Sheets memakai Document by URL dari node itu + tab By Name (ganti spreadsheet cukup 1 tempat).** | **v1.18: simulasi 3 ronde (customer ⇄ partner) digabung ke workflow ini dengan trigger manual `Mulai Simulasi`; balasan partner & customer memakai Gmail Reply (thread sama); Laporan Hasil 8 cek.** | **v1.19: alamat customer & partner simulasi disimpan di tab `Simulasi` (+ gateway_email dari tab Gateway); kedua trigger lewat `Config Sheet` lalu dipisah `Jalur Simulasi?`.** | **v1.20: simulasi testing otomatis (trigger manual, node Gmail customer/partner, tab Simulasi) DIHAPUS - workflow kembali hanya berisi alur gateway.** | **v1.21: blok info partner + `Customer CC` (tim yang di-CC customer); header email keluar hanya alamat gateway (To = gateway, penerima lewat BCC); riwayat partner tanpa header `Subtitle/To`.** | **v1.22: BCC v1.21 dibatalkan - Gmail Send kembali To = `$json.to`, CC = `$json.cc`. CC email awal customer disimpan di tab Guest; balasan partner diteruskan ke customer awal (To) + tim CC customer (CC). Email ke partner tetap tanpa CC; `Customer CC` & riwayat partner tanpa header tetap.** | **v1.23: riwayat berurutan sesuai urutan email diproses (pesan pertama -> terakhir); riwayat hanya ISI email tanpa signature customer/partner (juga footer 'Sent from my iPhone'); daftar kata penutup diperluas.** | **v1.24: keterangan pengirim (`Customer Name`/`Partner Name`/`Guest Name` + `Date` GMT+7) di setiap pesan riwayat untuk SEMUA penerima, termasuk partner.** | **v1.25: body dipisah `=== Pesan Baru ===` & `=== Riwayat Email ===`; anti duplikat isi (pengirim + isi sama tidak disimpan/ditampilkan dua kali, duplikat lama disaring); `Customer CC` per pesan customer (kolom baru `cc` di tab Messages).** | **v1.26: signature hanya di `=== Pesan Baru ===`: partner = kolom signature tab Partners (per partner), customer/guest = signature asli (atau kolom signature tab Customers bila diisi); riwayat tetap tanpa signature.** | **v1.27: `=== Pesan Baru ===` dari customer/guest = body email UTUH (signature & footer ikut, hanya kutipan lama dibuang); filtrasi signature hanya di `=== Riwayat Email ===`; override kolom signature tab Customers dihapus.** | **v1.28: branding `MailGate`; `=== Pesan Baru ===` customer/guest utuh di SETIAP sesi (signature Gmail di bawah kutipan diambil kembali; email HTML-only juga); partner DikodeWorks (dikodeworks@gmail.com) ditambahkan di template tab Partners.** | **v1.29: signature customer & guest berformat (`*Thanks and Warm Regards,*`, `_..._`) dikenali -> hilang dari `=== Riwayat Email ===` (termasuk pesan lama), tetap utuh di `=== Pesan Baru ===`; Guest Name pakai display name pengirim.** | **v1.30: masa layanan customer (service_start/service_end) - di luar masa layanan email tidak diteruskan, pengirim dibalas otomatis + alert admin; partner menulis `completed`/`close` -> tiket ditutup, customer & tim CC menerima pemberitahuan + riwayat lengkap, semua partner diberi tahu; balasan customer membuka kembali tiket; multi CC customer diteruskan selama percakapan.** | **v1.31: CC TERAKHIR customer disimpan di tab Guest (active TRUE/FALSE per Ticket Number, Save Guest = Append or Update via guest_key); setiap balasan partner membawa CC terakhir itu - alamat yang dihapus customer dari CC berhenti menerima update, alamat baru langsung ikut; rekan yang juga terdaftar di tab Customers bisa jadi guest dan balasannya tetap di tiket yang sama.** | **v1.32: trigger kedua = FORM WEBSITE (`Halaman Form` GET /webhook/mailgate-form untuk iframe di dikodeworks.id, `Webhook Form` POST). Hanya email terdaftar di Customers, cek masa layanan, selalu tiket baru, konfirmasi + Ticket Number ke customer & CC; hasil tampil di halaman form.** | **v1.33: '=== Riwayat Email ===' untuk partner sama dengan customer - semua respons customer & semua partner berurutan (alamat partner tetap disamarkan).** | **v1.34: Config Sheet = sheet yang sama dengan Dashboard & Simulasi (tab baru 'Simulasi' untuk riwayat simulasi; routing tidak berubah).** | **v1.35: Config Sheet = sheet produksi baru (sama dengan Dashboard v2.3 & Simulasi v1.35). Cek kelengkapan tab/kolom lewat Dashboard > Management > Sheet structure.**",
+        "height": 560,
+        "width": 1000
+      },
+      "id": "47fc0ef5-0e15-4370-bc2a-a9f0342d47e1",
+      "name": "Catatan MAILGATE (Customer ⇄ Partner)",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1952,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "in:inbox -from:me"
+        },
+        "options": {
+          "downloadAttachments": true
+        }
+      },
+      "id": "fddf92e2-24f3-4a7e-af65-96792e40f6f3",
+      "name": "Gateway Inbox (Gmail)",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -736,
+        848
+      ],
+      "notesInFlow": true,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "pF9r44YToQWPXjg3",
+          "name": "MailGate 2.0 - customs-tax@altruist-anagata.com"
+        }
+      },
+      "notes": "TRIGGER. Polling tiap 1 menit. Filter q: 'in:inbox -from:me'. simple=false agar to/cc/header/body lengkap; lampiran diunduh sebagai binary attachment_0, attachment_1, ... Nama node ini direferensikan di Code node."
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================================\n//  MAILGATE - ROUTE & BUILD EMAILS (JAVASCRIPT)             v1.36\n// ----------------------------------------------------------------------------\n//  TUJUAN\n//    Memutuskan apa yang dilakukan terhadap SETIAP email masuk di mailbox\n//    gateway (v1.11: semua email dalam satu poll diproses, berurutan menurut\n//    tanggal), lalu menyiapkan daftar email keluar. Node ini TIDAK mengirim apa pun;\n//    pengiriman dilakukan node \"Gmail Send\" setelahnya.\n//\n//  INPUT (v1.14 - Google Sheet = PUSAT DATA). Node ini dijalankan di ujung\n//    rantai: Gmail Trigger -> Config Sheet -> Get Gateway -> Get Customers -> Get Partners ->\n//    Get Threads -> Get Guests -> node ini. Semua data diambil LANGSUNG per\n//    node lewat $('nama node').all() (tidak perlu Merge / tebak jenis baris):\n//      'Gateway Inbox (Gmail)' : email masuk (bisa >1 per poll) + lampiran\n//      'Get Gateway'   : tab Gateway   (gateway_email, gateway_name, admin_email)\n//      'Get Customers' : tab Customers (name, email, company)\n//      'Get Partners'  : tab Partners  (name, email, company, signature)\n//      'Get Threads'   : tab Threads   (ticket_id, customer_email, customer_name,\n//                        thread_subject, created_at)\n//      'Get Guests'    : tab Guest     (ticket_id, email, name, added_by, added_at)\n//      'Get Messages'  : tab Messages  (ticket_id, msg_id, role, sender_email,\n//                        subject, body, created_at, cc) - riwayat percakapan\n//    Header kolom dinormalisasi (spasi/huruf besar diabaikan), kolom\n//    row_number & baris kosong dibuang, baris contoh example.com diabaikan.\n//\n//  OUTPUT: daftar item. Tiap item = 1 email yang harus dikirim, dengan field:\n//    to, cc (string dipisah koma, '' jika kosong), senderName, replyTo,\n//    subject, text, html, attachments (nama properti binary dipisah koma),\n//    newThread (bool), newGuests (array guest baru).\n//    v1.11: newThread=true & newGuests HANYA pada item pertama tiap email\n//    masuk (Save Thread tidak executeOnce -> multi-email aman).\n//    Khusus tiket baru dari customer ditambah (item pertama): ticket_id,\n//    customer_email, customer_name, thread_subject, created_at.\n//    Daftar kosong [] = email diabaikan.\n//\n//  FIX v1.9 - REPLY-TO (bug \"addr<addr>\" / gagal kirim)\n//    Dulu setiap email keluar memakai Reply-To plus-address\n//    \"gateway+ID@gmail.com\" -> Gmail menampilkannya dobel\n//    \"gateway+ID@gmail.com<gateway+ID@gmail.com>\" dan kadang gagal kirim.\n//    SEKARANG: replyTo = gateway_email POLOS (mis. dikodeworks.dev@gmail.com).\n//    Plus-address HANYA dipakai untuk MENDETEKSI email LAMA yang masih masuk\n//    dengan tujuan gateway+ID@domain (lihat blok \"tag\" di bawah); routing\n//    cadangan tetap lewat pencocokan subjek vs tab Threads.\n//\n//  ATURAN CC (v1.9) - OPSIONAL, TIDAK PERNAH JADI ERROR\n//    Alamat To/CC yang tidak terdaftar menjadi GUEST opsional (atau diabaikan\n//    bila tidak valid). Alamat tidak valid (mis. tanpa '@'/tanpa titik domain)\n//    DIBUANG SENYAP saat normalisasi - tidak ada alert, tidak ada error.\n//\n//  KONSEP TIKET\n//    Percakapan dihubungkan lewat (a) plus-address lama gateway+TICKET@domain\n//    pada To/Cc/Delivered-To, (b) khusus partner: \"Ticket Number\" di kutipan\n//    balasan (v1.11), atau (c) pencocokan subjek tanpa Re:/Fwd: dengan tab\n//    Threads.\n//\n//  PERAN PENGIRIM\n//    customer : ada di tab Customers (Google Sheet) -> broadcast ke semua\n//               partner (1 email per partner)\n//    partner  : ada di tab Partners -> balas ke customer (guest tiket ikut CC;\n//               signature diganti, alamat partner disamarkan)\n//    guest    : alamat di luar tabel yang tercatat di tab Guest -> diteruskan\n//               ke customer DAN semua partner\n//    lainnya  : diabaikan (atau alert admin bila CFG_ALERT_UNKNOWN_SENDER)\n//\n//  BLOK INFO (v1.8) - hanya untuk penerima partner, urut:\n//    Ticket Number : <ID>\n//    Customer Name : <nama> <email>\n//    Customer Company : <perusahaan>\n//    (+ Guest Name bila pengirim guest; nama dari display name header From)\n//\n//  SUBJEK (v1.9) - email pertama tiket baru = subjek apa adanya; SEMUA balasan\n//    (partner/customer/guest) = \"Re: <subjek dasar>\" (satu Re: saja).\n//\n//  PERUBAHAN v1.21\n//    - Blok info partner + baris 'Customer CC : ...' = tim yang di-CC CUSTOMER\n//      pada tiket ini (guest dengan added_by = customer). Kosong -> '-'.\n//    - Riwayat untuk partner TANPA header 'Subtitle : / To :' (isi saja,\n//      dipisah '--').\n//\n//  v1.35 - GOOGLE SHEET PRODUKSI BARU (18-qU3CZU...)\n//    Config Sheet diarahkan ke sheet produksi yang dipakai bersama Dashboard v2.3\n//    dan Simulasi v1.35. Routing tidak berubah.\n//\n//  v1.34 - SATU GOOGLE SHEET UNTUK SEMUA\n//    Workflow utama, Dashboard v2.x, dan Simulasi v1.34 memakai sheet yang\n//    sama (node Config Sheet). Tab baru 'Simulasi' hanya dipakai dashboard &\n//    workflow Simulasi; logika routing tidak berubah.\n//\n//  v1.33 - RIWAYAT PARTNER = RIWAYAT CUSTOMER\n//    '=== Riwayat Email ===' yang diterima partner kini SAMA dengan yang\n//    diterima customer: semua pesan customer, guest, dan SEMUA partner,\n//    berurutan dari awal. Identitas partner tetap ditampilkan sebagai\n//    'Partner Name : <nama> <alamat gateway>' (alamat asli tidak pernah tampil).\n//\n//  v1.32 - OPEN TICKET LEWAT FORM WEBSITE\n//    Trigger kedua: form di website (node 'Webhook Form' -> 'Form Open Ticket').\n//    Isian form (nama, email, subjek, pesan, CC) diubah menjadi 'email masuk'\n//    dan diproses dengan aturan yang sama: hanya email terdaftar di tab\n//    Customers, cek masa layanan, SELALU tiket baru, broadcast ke semua\n//    partner (blok info 'Source : Form website'), CC form = guest tiket.\n//    Customer + CC menerima email konfirmasi berisi Ticket Number; balasan\n//    (Reply All) atas email itu melanjutkan tiket yang sama. Hasil (ticket /\n//    alasan ditolak) dikirim balik ke halaman form lewat 'Respons Form'.\n//\n//  v1.31 - CC TERAKHIR CUSTOMER DIBAWA DI SETIAP BALASAN PARTNER\n//    Tab Guest kini menyimpan STATUS CC per tiket: kolom active (TRUE/FALSE),\n//    last_cc_at, guest_key (= TICKET|email, kunci Append or Update).\n//    Setiap email dari customer pemilik tiket menetapkan daftar CC TERAKHIR:\n//    alamat di To/CC email itu -> active TRUE; guest lain di tiket itu ->\n//    active FALSE (berhenti menerima update). Saat partner membalas, MailGate\n//    memeriksa tab Guest sesuai Ticket Number dan membawa semua guest aktif\n//    sebagai CC. CFG_CC_MODE = 'all' mengembalikan perilaku lama (akumulatif).\n//    Semua alamat yang pernah di-CC customer pada tiket (tab Guest) dibawa\n//    sebagai CC setiap kali partner membalas - termasuk rekan yang JUGA\n//    terdaftar di tab Customers (dulu dilewati). Rekan tersebut bila membalas\n//    di tiket itu diperlakukan sebagai guest tiket (bukan tiket baru), sehingga\n//    seluruh tim customer selalu menerima update & progress tiket yang sama.\n//\n//  v1.30 - MASA LAYANAN, TUTUP TIKET, MULTI CC\n//    (1) MASA LAYANAN: tab Customers kolom service_start & service_end\n//        (YYYY-MM-DD atau DD/MM/YYYY; kosong = tanpa batas). Email customer\n//        (dan guest tiketnya) di luar masa layanan TIDAK diteruskan ke partner;\n//        pengirim menerima balasan otomatis berisi tanggal mulai & berakhir\n//        layanan (+ alert admin). Balasan otomatis tidak dikirim ke email\n//        auto-reply (Out of Office) -> tidak ada loop.\n//    (2) TUTUP TIKET: balasan partner yang memuat kata 'completed' / 'close' /\n//        'closed' (CFG_CLOSE_KEYWORDS) menutup tiket. Customer + tim CC menerima\n//        email dengan pemberitahuan '=== Ticket Ditutup ===', pesan partner, lalu\n//        riwayat komunikasi lengkap di akhir body. Semua partner diberi tahu.\n//        Tab Threads: kolom status / closed_at / closed_by (node 'Update Ticket').\n//        Customer membalas tiket yang sudah ditutup -> tiket dibuka kembali\n//        (CFG_REOPEN_ON_CUSTOMER_REPLY).\n//    (3) MULTI CC: semua alamat yang di-CC customer (berapa pun) tercatat sebagai\n//        guest dan ikut menerima setiap balasan selama percakapan.\n//\n//  v1.29 - SIGNATURE BERFORMAT\n//    Kata penutup yang diberi format oleh klien email (Gmail teks polos:\n//    '*Thanks and Warm Regards,*' = tebal, '_..._' = miring, '~...~') kini\n//    dikenali -> signature customer & guest terbuang dari '=== Riwayat Email ==='\n//    (juga pesan lama yang sudah tersimpan). Signature tetap utuh di\n//    '=== Pesan Baru ==='. Guest Name memakai display name pengirim bila nama\n//    di tab Guest kosong.\n//\n//  v1.28 - BRANDING 'MailGate' + SIGNATURE DI BAWAH KUTIPAN\n//    Gmail (default) menaruh signature balasan DI BAWAH kutipan email lama\n//    (\"On ... wrote:\" / \"> ...\"). Dulu bagian itu ikut terbuang sehingga sesi\n//    ke-2, ke-3, dst. tampil tanpa signature. Sekarang teks pengirim setelah\n//    blok kutipan (signature, '-- ' dibuang) diambil kembali untuk\n//    '=== Pesan Baru ===' customer/guest - di SETIAP sesi. Email yang hanya\n//    berisi HTML: blok <blockquote> & baris atribusi dibuang, sisanya utuh.\n//\n//  PESAN BARU & SIGNATURE (v1.27)\n//    - pesan baru CUSTOMER/GUEST : body email UTUH apa adanya (termasuk\n//      signature asli & footer seperti 'Sent from my iPhone'); hanya kutipan\n//      email lama (On ... wrote: / > ...) yang dibuang karena sudah ada di\n//      Riwayat. (Override kolom signature tab Customers v1.26 dihapus.)\n//    - pesan baru PARTNER : isi disamarkan + signature dari kolom 'signature'\n//      tab Partners (per partner; kosong -> CFG_SIGNATURE_TEMPLATE).\n//    - FILTRASI signature HANYA di bagian '=== Riwayat Email ===' (& tab Messages).\n//\n//  RIWAYAT v1.25\n//    - Body dipisah 2 bagian: '=== Pesan Baru ===' (email yang baru masuk) lalu\n//      '=== Riwayat Email ===' (pesan sebelumnya, urut 001 -> 00N). Pesan baru\n//      TIDAK diulang di riwayat.\n//    - Anti duplikat: pesan dengan pengirim + isi yang sama pada tiket yang\n//      sama (mis. customer mengirim ulang 001) tidak disimpan lagi dan hanya\n//      tampil sekali; duplikat lama di tab Messages disaring saat tampil.\n//    - Keterangan pesan customer + 'Customer CC : ...' = alamat yang di-CC\n//      customer pada email itu (kolom cc tab Messages; alamat partner &\n//      gateway tidak pernah dicatat).\n//\n//  RIWAYAT v1.24: SEMUA penerima (customer, guest, PARTNER) melihat keterangan\n//    pengirim di tiap pesan riwayat:\n//        pesan customer : Customer Name : <nama> <email>   + Date : ... (GMT+7)\n//        pesan partner  : Partner Name : <nama> <alamat gateway> + Date\n//        pesan guest    : Guest Name : <nama> <email>      + Date\n//\n//  RIWAYAT v1.23\n//    - Urutan = urutan email DIPROSES gateway (urutan baris tab Messages),\n//      dari pesan pertama sampai terakhir - tidak bergantung jam pengirim.\n//    - Riwayat hanya ISI email: signature customer & partner dibuang (juga\n//      signature pengganti partner & baris 'Sent from my iPhone'). Pesan lama\n//      yang tersimpan dengan signature ikut dibersihkan saat ditampilkan.\n//      Nama partner tetap terlihat customer lewat baris 'Partner Name :'.\n//\n//  PENERIMA & CC (v1.22 - BCC v1.21 dibatalkan)\n//    Email keluar memakai To/CC biasa (node Gmail Send: To = $json.to,\n//    CC = $json.cc). Alamat CC email awal customer disimpan di tab Guest;\n//    saat partner membalas, gateway mengambil guest tiket dari tab Guest dan\n//    meneruskan balasan ke: To = customer awal, CC = tim yang di-CC customer.\n//    Email ke PARTNER tidak pernah ber-CC (tim customer hanya tampil sebagai\n//    baris 'Customer CC' di blok info).\n//\n//  KETERANGAN PENGIRIM DI RIWAYAT (v1.16) - untuk penerima CUSTOMER & GUEST\n//    Tiap pesan di riwayat diawali kotak keterangan (seperti blok info partner):\n//        pesan partner  : Partner Name : <nama partner> <alamat gateway>\n//                         Date : <tanggal email, GMT+7>\n//        pesan customer : Customer Name : <nama> <email>   + Date\n//        pesan guest    : Guest Name : <nama> <email>      + Date\n//    Alamat ASLI partner tidak pernah ditampilkan (diganti alamat gateway).\n//    Penerima PARTNER tetap memakai format v1.15 (Subtitle : / To :).\n//\n//  RIWAYAT PERCAKAPAN (v1.15)\n//    Setiap email keluar memuat SELURUH riwayat tiket, urut dari yang paling\n//    lama, tiap pesan berformat:\n//        Subtitle : <subjek>\n//        To : <gateway_email>\n//\n//        <isi pesan>\n//        --\n//    Riwayat disusun dari tab Messages (bukan dari kutipan email klien), jadi\n//    alamat & signature asli partner tidak pernah bocor dan riwayat tidak\n//    dobel. Isi yang disimpan: customer/guest = teks baru tanpa kutipan\n//    (signature customer dipertahankan); partner = teks yang sudah disamarkan\n//    + signature dari tab Partners. Visibilitas: customer & guest melihat\n//    semua pesan; partner melihat pesan customer/guest + balasannya SENDIRI\n//    (balasan partner lain tidak terlihat).\n//\n//  PERBAIKAN v1.14 (stabil di eksekusi ke-2, ke-3, dst.)\n//    - Data Gateway/Customers/Partners kembali di Google Sheet (pusat data).\n//    - Penulisan sheet memakai Cell Format RAW: subjek \"+62...\"/\"=...\" tidak\n//      jadi rumus #ERROR!, ID tiket \"012345\" tidak kehilangan nol, tanggal\n//      tidak diubah format. Baris lama (format Sheets) tetap terbaca.\n//    - Header kolom ditoleransi (mis. 'Email ' / 'EMAIL'), row_number & baris\n//      kosong dibuang, nilai angka dari sheet diperlakukan sebagai teks.\n//    - Semua node Sheets: retry 3x (jeda 5 dtk) untuk batas kuota Google API.\n//    - Konfigurasi salah (tab Gateway kosong dsb.) -> pesan error yang jelas.\n//\n//  PERBAIKAN v1.11\n//    (1) MULTI-EMAIL: dulu hanya email PERTAMA per poll yang diproses (sisanya\n//        hilang). Kini setiap email diproses; tiket/guest baru dari email\n//        sebelumnya langsung terlihat oleh email berikutnya dalam poll sama.\n//        Error pada satu email -> alert admin, email lain tetap jalan.\n//    (2) KEBOCORAN CC: guest tidak lagi di-CC pada email ke PARTNER (dulu guest\n//        melihat alamat asli partner & \"Reply All\" partner langsung ke guest).\n//        CC guest ditempel ke email untuk customer; bila tidak ada, guest\n//        dikirimi email TERSENDIRI (versi tanpa blok info partner).\n//    (3) ROUTING PARTNER: tiket dicari dari plus-address lama, lalu dari\n//        \"Ticket Number : XXXXXX\" di kutipan balasan partner, baru subjek.\n//        Bila subjek cocok dengan tiket milik >1 customer & tidak ada Ticket\n//        Number -> TIDAK diteruskan (alert admin) agar tidak salah customer.\n//    (4) ID TIKET: dulu 6 karakter pertama message-id (sering sama: Gmail\n//        '<CA...', Outlook '<SEYPR06MB...'). Kini hash penuh message-id ->\n//        6 karakter base36, + cek bentrok dengan ID di tab Threads/Guest.\n//        ID lama di sheet tetap berlaku.\n//    (5) Urutan \"tiket terbaru\" memakai tanggal yang di-parse (aman bila\n//        Google Sheets mengubah format created_at).\n//\n//  TITIK PENGEMBANGAN (cari komentar \"EXTEND:\"):\n//    - Ubah nama pengirim semua email -> kolom gateway_name di tab Gateway\n//    - Ubah signature default          -> CFG_SIGNATURE_TEMPLATE di bawah\n//    - Tambah kata penutup baru        -> isClosingLine() / findQuoteCut()\n//    - Filter partner (mis. aktif)     -> baris filter di blok INPUT\n//    - Alias Gmail tak tercatat        -> CFG_VERIFY_GATEWAY_ADDRESS = false\n//  CATATAN RUNTIME: node Code n8n v2, Language = JavaScript, mode Run Once\n//    for All Items -> input lewat $input.all(), kode diakhiri `return [...]`.\n//    Sandbox TIDAK punya akses jaringan (fetch/axios/require modul eksternal\n//    tidak tersedia) - semua logika di bawah memakai fungsi bawaan saja.\n// ============================================================================\n\n// ============================== CONFIG =====================================\n// Pengaturan perilaku. Alamat gateway/admin & NAMA PENGIRIM TIDAK di sini:\n// ada di tab Gateway pada Google Sheet (gateway_email, gateway_name,\n// admin_email) - ganti di sheet, semua email ikut menyesuaikan.\nconst CFG_SIGNATURE_TEMPLATE = 'Thanks and Warm Regards,\\n{{name}}\\n{{company}}';  // signature default partner\nconst CFG_BLOCK_ON_AUTH_FAIL = true;        // true = tolak email yang eksplisit gagal SPF/DKIM/DMARC\nconst CFG_ALERT_UNKNOWN_SENDER = false;     // true = kabari admin jika pengirim tidak dikenal\nconst CFG_HISTORY = true;                   // v1.15: sertakan riwayat percakapan di setiap email\nconst CFG_HISTORY_SEPARATOR = '--';         // pemisah antar pesan di riwayat\nconst CFG_LABEL_NEW = '=== Pesan Baru ===';           // v1.25: judul bagian email yang baru masuk\nconst CFG_LABEL_HISTORY = '=== Riwayat Email ===';    // v1.25: judul bagian riwayat\nconst CFG_HISTORY_NEWEST_FIRST = false;     // false = urut dari pesan pertama (paling lama di atas)\nconst CFG_MESSAGE_MAX_CHARS = 40000;\nconst CFG_TZ_OFFSET_HOURS = 7;              // v1.16: zona waktu tanggal di riwayat (WIB)\nconst CFG_TZ_LABEL = 'GMT+7';               // label zona waktu yang ditampilkan        // batas isi 1 pesan yang disimpan (sel Sheets maks 50.000)\nconst CFG_VERIFY_GATEWAY_ADDRESS = true;    // true = pastikan gateway = akun penerima email ini\n                                           //        (matikan bila pakai alias Gmail)\n// v1.30 - masa layanan & tutup tiket\nconst CFG_SERVICE_CHECK = false;            // v2.19: masa layanan customer TIDAK dicek (tanpa filter customer)\nconst CFG_ALERT_SERVICE_INACTIVE = true;    // kabari admin bila email masuk di luar masa layanan\nconst CFG_SERVICE_CONTACT = '';             // EXTEND: kalimat kontak perpanjangan (mis. 'Hubungi sales@...')\nconst CFG_CLOSE_KEYWORDS = ['completed', 'close', 'closed'];  // EXTEND: kata (1 kata) penutup tiket dari partner\nconst CFG_NOTIFY_PARTNERS_ON_CLOSE = true;  // semua partner diberi tahu saat tiket ditutup\nconst CFG_REOPEN_ON_CUSTOMER_REPLY = true;  // true = balasan customer membuka kembali tiket tertutup\n                                           // false = dibuat tiket baru\nconst CFG_LABEL_CLOSED = '=== Ticket Ditutup ===';\n// v1.31 - aturan CC\nconst CFG_CC_MODE = 'latest';               // 'latest' = CC terakhir customer pemilik tiket (tab Guest active)\n                                           // 'all'    = semua alamat yang pernah di-CC (akumulatif)\n\n// ============================ HELPER MURNI ==================================\n// Fungsi tanpa dependensi apapun (aman dipakai sebelum data masuk).\n\n// Pembungkus karakter: Python isalpha()/isspace()/isalnum() versi JS\n// (Unicode-aware memakai properti \\p{L} / \\p{N}).\nfunction isAlpha(ch) { return /\\p{L}/u.test(ch); }\nfunction isSpace(ch) { return /\\s/.test(ch); }\nfunction isAlnum(ch) { return /[\\p{L}\\p{N}]/u.test(ch); }\n\n// lc(v): normalisasi alamat/nama -> trim + huruf kecil.\nfunction lc(v) {\n  return String(v === null || v === undefined ? '' : v).trim().toLowerCase();\n}\n\n// esc(s): escape HTML (&, <, >) sebelum dimasukkan ke body HTML.\nfunction esc(s) {\n  return replaceAllStr(replaceAllStr(replaceAllStr(String(s), '&', '&amp;'), '<', '&lt;'), '>', '&gt;');\n}\n\n// clean(v): bersihkan nama tampilan: buang tanda kutip, <, >, lalu trim.\nfunction clean(v) {\n  let out = '';\n  for (const ch of String(v === null || v === undefined ? '' : v)) {\n    if ('\"<>\\r\\n'.indexOf(ch) === -1) out += ch;\n  }\n  return out.trim();\n}\n\n// sameId(a, b): bandingkan ID tiket tanpa memperhatikan huruf besar/kecil.\nfunction sameId(a, b) {\n  return String(a).toUpperCase() === String(b).toUpperCase();\n}\n\n// replaceAllStr(t, old, new): ganti SEMUA kemunculan old (pengganti replace(/g)).\nfunction replaceAllStr(t, oldStr, newStr) {\n  const s = String(t);\n  if (!oldStr) return s;\n  return s.split(oldStr).join(newStr);\n}\n\n// replaceCI(t, needle, repl): ganti semua kemunculan needle tanpa memandang\n// huruf besar/kecil (loop manual - aman untuk email yang mengandung '.').\nfunction replaceCI(t, needle, repl) {\n  const s = String(t);\n  const lowS = s.toLowerCase();\n  const lowN = String(needle).toLowerCase();\n  if (!lowN) return s;\n  let out = '';\n  let i = 0;\n  const step = lowN.length;\n  while (true) {\n    const k = lowS.indexOf(lowN, i);\n    if (k === -1) return out + s.slice(i);\n    out += s.slice(i, k) + repl;\n    i = k + step;\n  }\n}\n\n// isValidEmail(e): validasi singkat alamat email.\n//   EXTEND (aturan CC v1.9): alamat TIDAK valid dibuang SENYAP di sini -\n//   tidak pernah menjadi error/alert. Gmail Send tetap menerima daftar\n//   penerima yang bersih sehingga tidak melempar 'Invalid email address'.\nfunction isValidEmail(e) {\n  if (!e || e.split('@').length - 1 !== 1) return false;\n  if (isSpace(e)) return false;\n  const at = e.indexOf('@');\n  const local = e.slice(0, at);\n  const domain = e.slice(at + 1);\n  if (!local || !domain || local.length > 64 || domain.length > 253) return false;\n  if (local.indexOf('..') !== -1 || domain.indexOf('..') !== -1) return false;\n  if (domain.indexOf('.') === -1 || domain.startsWith('.') || domain.endsWith('.')) return false;\n  for (const bad of '<>\"(),;:[]\\\\|/') {\n    if (local.indexOf(bad) !== -1 || domain.indexOf(bad) !== -1) return false;\n  }\n  return true;\n}\n\n// looksAddr(a): format alamat ala regex lama: <tanpa spasi>@<tanpa spasi>.\nfunction looksAddr(a) {\n  if (!a || a.split('@').length - 1 !== 1) return false;\n  if (isSpace(a)) return false;\n  return true;\n}\n\n// readAngle(s, i): baca 'alamat' mulai dari '<';\n//   kembalikan [lc alamat, index setelah '>'].\nfunction readAngle(s, i) {\n  i += 1;\n  const start = i;\n  const n = s.length;\n  while (i < n && s[i] !== '>') i++;\n  const addr = s.slice(start, i);\n  if (i < n) i += 1;\n  return [lc(addr), i];\n}\n\n// parseAddrString(s): parser manual untuk string alamat:\n//   'Nama <a@b.c>, c@d.e'.\n//   Meniru regex versi JS (dua bentuk: [Nama] <alamat> ATAU alamat polos).\n//   Alamat tidak valid dibuang senyap oleh isValidEmail().\nfunction parseAddrString(s) {\n  const out = [];\n  let i = 0;\n  const n = s.length;\n  while (i < n) {\n    const ch = s[i];\n    if (' \\t\\r\\n,;'.indexOf(ch) !== -1) { i += 1; continue; }\n    if (ch === '\"') {                                        // \"Nama Lengkap\" <a@b.c>\n      i += 1;\n      const start = i;\n      while (i < n && s[i] !== '\"') i++;\n      const name = s.slice(start, i).trim();\n      if (i < n) i += 1;\n      while (i < n && (s[i] === ' ' || s[i] === '\\t')) i++;\n      if (i < n && s[i] === '<') {\n        const r = readAngle(s, i);\n        const addr = r[0];\n        i = r[1];\n        if (looksAddr(addr) && isValidEmail(addr)) out.push({ email: addr, name: name });\n      }\n      continue;\n    }\n    if (ch === '<') {                                        // <a@b.c> tanpa nama\n      const r = readAngle(s, i);\n      const addr = r[0];\n      i = r[1];\n      if (looksAddr(addr) && isValidEmail(addr)) out.push({ email: addr, name: '' });\n      continue;\n    }\n    const start = i;                                         // Nama Polos <a@b.c> / alamat polos\n    while (i < n && '<>,;'.indexOf(s[i]) === -1) i++;\n    const token = s.slice(start, i).trim();\n    if (i < n && s[i] === '<') {\n      const r = readAngle(s, i);\n      const addr = r[0];\n      i = r[1];\n      if (looksAddr(addr) && isValidEmail(addr)) out.push({ email: addr, name: token });\n      continue;\n    }\n    for (const word of token.split(/\\s+/)) {\n      const w = lc(word);\n      if (w.indexOf('\"') === -1 && isValidEmail(w)) out.push({ email: w, name: '' });\n    }\n  }\n  return out;\n}\n\n// parseList(v): ubah field alamat (objek mailparser {value:[{address,name}]},\n//   array, atau string 'Nama <a@b.c>, c@d.e') menjadi daftar {email, name}.\nfunction parseList(v) {\n  if (v === null || v === undefined || v === '') return [];\n  if (typeof v === 'object' && !Array.isArray(v)) {\n    if (Array.isArray(v.value)) {\n      const out = [];\n      for (const a of v.value) {\n        if (typeof a === 'object' && a !== null && a.address) {\n          const addr = lc(a.address);\n          if (isValidEmail(addr)) out.push({ email: addr, name: String(a.name || '') });\n        }\n      }\n      return out;\n    }\n    return parseList(v.text || '');\n  }\n  if (Array.isArray(v)) {\n    let out = [];\n    for (const a of v) out = out.concat(parseList(a));\n    return out;\n  }\n  return parseAddrString(String(v));\n}\n\n// parseAddr(v): ambil SATU alamat pertama; {email:'', name:''} bila kosong.\nfunction parseAddr(v) {\n  const arr = parseList(v);\n  return arr.length ? arr[0] : { email: '', name: '' };\n}\n\n// splitParas(t): pecah teks jadi paragraf pada pemisah 2+ baris baru.\nfunction splitParas(t) {\n  const paras = [];\n  let cur = [];\n  let i = 0;\n  const n = t.length;\n  while (i < n) {\n    if (t[i] === '\\n') {\n      let j = i;\n      while (j < n && t[j] === '\\n') j++;\n      if (j - i >= 2) {\n        paras.push(cur.join(''));\n        cur = [];\n      } else {\n        cur.push('\\n');\n      }\n      i = j;\n    } else {\n      cur.push(t[i]);\n      i += 1;\n    }\n  }\n  paras.push(cur.join(''));\n  return paras;\n}\n\n// toHtml(t): teks polos -> HTML sederhana (paragraf + <br>).\n//   Gmail Send mengirim satu format (HTML), jadi teks selalu dikonversi.\nfunction toHtml(t) {\n  const body = esc(String(t));\n  let inner = '';\n  for (const p of splitParas(body)) {\n    inner += '<p style=\"margin:0 0 12px\">' + replaceAllStr(p, '\\n', '<br>') + '</p>';\n  }\n  return '<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;'\n    + 'line-height:1.5;color:#222\">' + inner + '</div>';\n}\n\n// brToNewline(t): ganti <br>/</p>/</div>/</tr>/</li> (tanpa atribut) jadi\n//   baris baru.\nfunction brToNewline(t) {\n  const out = [];\n  let i = 0;\n  const n = t.length;\n  while (i < n) {\n    if (t[i] !== '<') {\n      out.push(t[i]);\n      i += 1;\n      continue;\n    }\n    const j = t.indexOf('>', i);\n    if (j === -1) {\n      out.push(t.slice(i));\n      break;\n    }\n    const inner = t.slice(i + 1, j).trim();\n    const core = (inner.endsWith('/') && inner !== '/') ? inner.slice(0, -1).trim() : inner;\n    if (['br', '/p', '/div', '/tr', '/li'].indexOf(core.toLowerCase()) !== -1) {\n      out.push('\\n');\n    } else {\n      out.push(t.slice(i, j + 1));\n    }\n    i = j + 1;\n  }\n  return out.join('');\n}\n\n// stripStyle(t): buang isi tag <style> ... </style>.\nfunction stripStyle(t) {\n  const out = [];\n  const lo = t.toLowerCase();\n  let i = 0;\n  while (true) {\n    const k = lo.indexOf('<style', i);\n    if (k === -1) return out.join('') + t.slice(i);\n    out.push(t.slice(i, k));\n    const e = lo.indexOf('</style>', k);\n    if (e === -1) return out.join('') + t.slice(k);\n    i = e + '</style>'.length;\n  }\n}\n\n// stripTags(t): sisa tag HTML dibuang; teks di antara tag dipertahankan.\nfunction stripTags(t) {\n  const out = [];\n  let i = 0;\n  const n = t.length;\n  while (i < n) {\n    if (t[i] === '<') {\n      const j = t.indexOf('>', i);\n      if (j === -1) {\n        out.push(t.slice(i));\n        break;\n      }\n      // FIX v1.11: tag dibuang utuh (v1.10 keliru menyisakan nama tag,\n      // mis. '<div>' -> 'div'). '<>' kosong dipertahankan apa adanya.\n      if (j - i < 2) out.push(t.slice(i, j + 1));\n      i = j + 1;\n    } else {\n      out.push(t[i]);\n      i += 1;\n    }\n  }\n  return out.join('');\n}\n\n// htmlToText(h): HTML -> teks polos (fallback kalau email hanya berisi HTML).\nfunction htmlToText(h) {\n  let t = brToNewline(String(h));\n  t = stripStyle(t);\n  t = stripTags(t);\n  t = replaceAllStr(t, '&nbsp;', ' ');\n  t = replaceAllStr(t, '&amp;', '&');\n  t = replaceAllStr(t, '&lt;', '<');\n  t = replaceAllStr(t, '&gt;', '>');\n  while (t.indexOf('\\n\\n\\n') !== -1) t = t.split('\\n\\n\\n').join('\\n\\n');\n  return t.trim();\n}\n\n// hasPrefix(s): subjek diawali awalan Re:/Fwd:/FW:/Balas:/TR: (untuk\n//   normalisasi).\nfunction hasPrefix(s) {\n  const t = String(s || '');\n  let i = 0;\n  const n = t.length;\n  while (i < n && isSpace(t[i])) i++;\n  let k = i;\n  while (k < n && isAlpha(t[k])) k++;\n  if (['re', 'fwd', 'fw', 'balas', 'tr'].indexOf(t.slice(i, k).toLowerCase()) !== -1) {\n    let j = k;\n    while (j < n && isSpace(t[j])) j++;\n    if (j < n && t[j] === ':') return true;\n  }\n  return false;\n}\n\n// baseSubject(s): subjek tanpa awalan Re:/Fwd:/... (untuk disimpan &\n//   dicocokkan).\nfunction baseSubject(s) {\n  const t = String(s || '');\n  let i = 0;\n  const n = t.length;\n  while (i < n && isSpace(t[i])) i++;\n  while (true) {\n    let k = i;\n    while (k < n && isAlpha(t[k])) k++;\n    if (['re', 'fwd', 'fw', 'balas', 'tr'].indexOf(t.slice(i, k).toLowerCase()) !== -1) {\n      let j = k;\n      while (j < n && isSpace(t[j])) j++;\n      if (j < n && t[j] === ':') {\n        j += 1;\n        while (j < n && isSpace(t[j])) j++;\n        i = j;\n        continue;\n      }\n    }\n    break;\n  }\n  let out = '';\n  let space = false;\n  for (const ch of t.slice(i)) {\n    if (isSpace(ch)) {\n      space = true;\n      continue;\n    }\n    if (space && out) out += ' ';\n    space = false;\n    out += ch;\n  }\n  return out.trim();\n}\n\n// normSubj(s): subjek dinormalisasi (tanpa awalan, huruf kecil) untuk\n//   pencocokan.\nfunction normSubj(s) {\n  return baseSubject(s).toLowerCase();\n}\n\n// hash32(s, seed): hash FNV-1a 32-bit deterministik (tanpa import/random).\nfunction hash32(s, seed) {\n  let h = (0x811c9dc5 ^ seed) >>> 0;\n  for (let i = 0; i < s.length; i++) {\n    h ^= s.charCodeAt(i);\n    h = Math.imul(h, 0x01000193) >>> 0;\n  }\n  return h >>> 0;\n}\n\n// makeTicketId(seed, taken): ID tiket 6 karakter [A-Z0-9], mis. '4YB0NS'.\n//   v1.11: diturunkan dari HASH seluruh message-id (bukan 6 karakter pertama\n//   yang sering sama antar email). Tetap deterministik: email yang sama ->\n//   ID sama (aman dari retry). taken(id) = true bila ID sudah dipakai tiket\n//   LAIN -> dicoba salt berikutnya sampai unik.\nfunction makeTicketId(seed, taken) {\n  const raw = String(seed || '');\n  const alpha = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';\n  let out = '';\n  for (let salt = 0; salt < 50; salt++) {\n    const key = raw + '|ticket|' + salt;\n    // gabungan 2 hash -> 53 bit (masih presisi penuh di Number JS)\n    let v = hash32(key, 0) * 2097152 + (hash32(key, 0x9e3779b9) & 0x1fffff);\n    out = '';\n    for (let k = 0; k < 6; k++) {\n      out += alpha[v % 36];\n      v = Math.floor(v / 36);\n    }\n    if (typeof taken !== 'function' || !taken(out)) return out;\n  }\n  return out;\n}\n\n// findTicketNumbers(t): ambil semua ID dari pola \"Ticket Number : XXXXXX\"\n//   (blok info yang dikirim ke partner, biasanya ikut terkutip di balasan).\n//   Urutan = urutan kemunculan (kutipan teratas = paling baru).\nfunction findTicketNumbers(t) {\n  const s = String(t || '');\n  const lo = s.toLowerCase();\n  const out = [];\n  let pos = 0;\n  while (true) {\n    const k = lo.indexOf('ticket number', pos);\n    if (k === -1) break;\n    let i = k + 'ticket number'.length;\n    while (i < s.length && ' \\t*_'.indexOf(s[i]) !== -1) i++;\n    if (s[i] === ':') {\n      i += 1;\n      while (i < s.length && ' \\t*_'.indexOf(s[i]) !== -1) i++;\n      let j = i;\n      while (j < s.length && /[A-Za-z0-9]/.test(s[j])) j++;\n      if (j - i === 6) {\n        const id = s.slice(i, j).toUpperCase();\n        if (out.indexOf(id) === -1) out.push(id);\n      }\n    }\n    pos = k + 1;\n  }\n  return out;\n}\n\n// timeKey(v): tanggal -> milidetik (null bila tak terbaca). Dipakai urutan\n//   \"tiket terbaru\" agar tidak bergantung format teks dari Google Sheets.\nfunction timeKey(v) {\n  const t = Date.parse(String(v === null || v === undefined ? '' : v));\n  return isNaN(t) ? null : t;\n}\n\n// sortRecent(arr): urutkan baris terbaru di depan (created_at menurun).\nfunction sortRecent(arr) {\n  return arr.slice().sort((a, b) => {\n    const ta = timeKey(a.created_at);\n    const tb = timeKey(b.created_at);\n    if (ta !== null && tb !== null && ta !== tb) return tb - ta;\n    const ka = String(a.created_at || '');\n    const kb = String(b.created_at || '');\n    if (ka > kb) return -1;\n    if (ka < kb) return 1;\n    return 0;\n  });\n}\n\n// hdr(headers, name): ambil nilai header apa pun (case-insensitive),\n//   '' bila tidak ada.\nfunction hdr(headers, name) {\n  if (typeof headers !== 'object' || headers === null || Array.isArray(headers)) return '';\n  const keys = Object.keys(headers);\n  if (keys.indexOf(name) !== -1 && headers[name] !== null && headers[name] !== undefined) {\n    return String(headers[name]);\n  }\n  const low = String(name).toLowerCase();\n  for (const k of keys) {\n    if (String(k).toLowerCase() === low) {\n      const v = headers[k];\n      return (v !== null && v !== undefined) ? String(v) : '';\n    }\n  }\n  return '';\n}\n\n// flatStr(v): ratakan struktur (objek/array) jadi satu string (untuk cek\n//   auth header).\nfunction flatStr(v) {\n  if (typeof v === 'object' && v !== null) {\n    if (Array.isArray(v)) {\n      let out = '';\n      for (const x of v) out += flatStr(x) + ' ';\n      return out;\n    }\n    let out = '';\n    for (const k of Object.keys(v)) out += String(k) + ' ' + flatStr(v[k]) + ' ';\n    return out;\n  }\n  return String(v);\n}\n\n// stripPlus(e): hapus bagian plus-address: a+x@b.c -> a@b.c (dipakai cek\n//   penerima).\nfunction stripPlus(e) {\n  const s = lc(e);\n  const at = s.indexOf('@');\n  if (at === -1) return s;\n  const plus = s.indexOf('+');\n  if (plus !== -1 && plus < at) return s.slice(0, plus) + s.slice(at);\n  return s;\n}\n\n// isClosingLine(line): deteksi baris penutup/signature partner (dipotong\n//   sebelum dikirim).\nfunction isClosingLine(line) {\n  let t = String(line || '').trim().toLowerCase();\n  // v1.29: buang penanda format di tepi ('*tebal*', '_miring_', '~coret~') & tanda baca akhir\n  let prev = null;\n  while (t !== prev) {\n    prev = t;\n    while (t && '*_~'.indexOf(t[0]) !== -1) t = t.slice(1).trimStart();\n    while (t && '*_~,.!:;'.indexOf(t[t.length - 1]) !== -1) t = t.slice(0, -1).trimEnd();\n  }\n  if (t === '--' || t === '-- ' || t === '__') return true;\n  // EXTEND: tambah kata penutup baru di daftar ini (huruf kecil, tanpa tanda baca akhir)\n  if (['thank you', 'thanks', 'thx', 'tks', 'many thanks', 'thanks a lot', 'thank you very much',\n    'best', 'best regards', 'kind regards', 'warm regards', 'warmest regards', 'regards',\n    'best wishes', 'cheers', 'sincerely', 'yours sincerely', 'respectfully',\n    'salam', 'salam hormat', 'salam hangat', 'hormat kami', 'hormat saya',\n    'terima kasih', 'terimakasih', 'terima kasih banyak', 'makasih',\n    'wassalam', 'wassalamualaikum', \"wassalamu'alaikum\"].indexOf(t) !== -1) return true;\n  if (t.startsWith('thanks') || t.startsWith('thank you')) {\n    let rest = t.startsWith('thanks') ? t.slice(6).trim() : t.slice(9).trim();\n    if (rest.startsWith('&')) rest = rest.slice(1).trim();\n    else if (rest.startsWith('and')) rest = rest.slice(3).trim();\n    else return false;\n    for (const w of ['warm ', 'warmest ', 'best ', 'kind ']) {\n      if (rest.startsWith(w)) { rest = rest.slice(w.length).trim(); break; }\n    }\n    return rest === 'regards';\n  }\n  return false;\n}\n\n// isMobileFooter(line): footer otomatis aplikasi email (dibuang dari riwayat).\nfunction isMobileFooter(line) {\n  const t = String(line || '').trim().toLowerCase();\n  return t.startsWith('sent from my ') || t.startsWith('sent from outlook')\n    || t.startsWith('get outlook for ') || t.startsWith('dikirim dari ')\n    || t.startsWith('sent from yahoo') || t.startsWith('sent from mail for windows');\n}\n\n// splitSignature(raw): pisahkan [isi, signature] (v1.26). Signature = mulai\n//   baris penutup / '--' di 15 baris terakhir (baris pertama tidak pernah\n//   dipotong); footer aplikasi email ('Sent from my iPhone') dibuang dari keduanya.\nfunction splitSignature(raw) {\n  let lines = String(raw || '').split('\\r').join('').split('\\n');\n  const dropTail = (arr) => {\n    while (arr.length && (!arr[arr.length - 1].trim() || isMobileFooter(arr[arr.length - 1]))) arr.pop();\n    return arr;\n  };\n  lines = dropTail(lines);\n  let sig = [];\n  const start = Math.max(1, lines.length - 15);\n  for (let i = start; i < lines.length; i++) {\n    if (isClosingLine(lines[i]) || lines[i].trim() === '--') {\n      sig = lines.slice(i);\n      lines = lines.slice(0, i);\n      break;\n    }\n  }\n  lines = dropTail(lines);\n  sig = dropTail(sig.filter((l) => !isMobileFooter(l)));\n  return [lines.join('\\n').trim(), sig.join('\\n').trim()];\n}\n\n// stripSignature(raw): isi email tanpa signature (v1.23). Idempoten.\nfunction stripSignature(raw) {\n  return splitSignature(raw)[0];\n}\n\n// findQuoteCut(t): cari posisi pemotongan riwayat kutipan (balasan partner).\n//   Pola yang dicari (setara regex versi JS lama, manual tanpa regex kompleks):\n//     (1) baris diawali 'On ... wrote:'        (Gmail/Inggris)\n//     (2) baris diawali 'Pada ... menulis:'    (Outlook/Indonesia)\n//     (3) '-- Original Message'\n//     (4) garis bawah '_____' lalu baris baru\n//     (5) 'From:' ... 'Sent:'                  (header Outlook)\nfunction findQuoteCut(t) {\n  const lo = t.toLowerCase();\n  const n = t.length;\n  let best = -1;\n  const mark = (idx) => {\n    if (idx >= 0 && (best === -1 || idx < best)) best = idx;\n  };\n\n  // (1) On ... wrote:\n  let pos = 0;\n  while (true) {\n    const k = lo.indexOf('on ', pos);\n    if (k === -1) break;\n    let p = k - 1;\n    while (p >= 0 && (lo[p] === ' ' || lo[p] === '\\t')) p--;\n    if (p >= 0 && lo[p] === '\\n') {\n      const w = k + 3;\n      const f = lo.indexOf('wrote:', w + 5);\n      if (f !== -1 && f <= w + 200) {\n        mark(p);\n        break;\n      }\n    }\n    pos = k + 3;\n  }\n\n  // (2) Pada ... menulis:\n  pos = 0;\n  while (true) {\n    const k = lo.indexOf('pada ', pos);\n    if (k === -1) break;\n    let p = k - 1;\n    while (p >= 0 && (lo[p] === ' ' || lo[p] === '\\t')) p--;\n    if (p >= 0 && lo[p] === '\\n') {\n      const w = k + 5;\n      const f = lo.indexOf('menulis:', w + 5);\n      if (f !== -1 && f <= w + 200) {\n        mark(p);\n        break;\n      }\n    }\n    pos = k + 5;\n  }\n\n  // (3) ---- Original Message\n  let f = lo.indexOf('original message');\n  while (f !== -1) {\n    let p = f - 1;\n    while (p >= 0 && ' \\t\\r\\n'.indexOf(lo[p]) !== -1) p--;\n    let q = p;\n    while (q >= 0 && lo[q] === '-') q--;\n    if (p - q >= 2) mark(q + 1);\n    f = lo.indexOf('original message', f + 1);\n  }\n\n  // (4) ______ + baris baru\n  f = 0;\n  while (true) {\n    f = lo.indexOf('_____', f);\n    if (f === -1) break;\n    let j = f + 5;\n    while (j < n && ' \\t\\r'.indexOf(lo[j]) !== -1) j++;\n    if (j < n && lo[j] === '\\n') mark(f);\n    f += 1;\n  }\n\n  // (5) From: ... Sent:\n  f = lo.indexOf('from:');\n  while (f !== -1) {\n    const after = f + 5;\n    if (after < n && isSpace(lo[after])) {\n      let g = lo.indexOf('sent:', after + 1);\n      while (g !== -1) {\n        let p = g - 1;\n        while (p >= 0 && ' \\t\\r'.indexOf(lo[p]) !== -1) p--;\n        if (p >= 0 && lo[p] === '\\n') {\n          mark(f);\n          break;\n        }\n        g = lo.indexOf('sent:', g + 1);\n      }\n    }\n    f = lo.indexOf('from:', f + 1);\n  }\n\n  return best;\n}\n\n// ==================== INPUT: DATA DARI POSTGRESQL (v2.0; sebelumnya Google Sheet) ===\nconst NODE_TRIGGER = 'Gateway Inbox (Gmail)';\nconst NODE_FORM = 'Form Open Ticket';           // v1.32: trigger form website\n\n// normKey(k): nama kolom sheet -> kunci baku ('Customer Email ' -> 'customer_email').\nfunction normKey(k) {\n  return String(k).trim().toLowerCase().split(/\\s+/).join('_');\n}\n\n// rowsOf(nodeName): baris dari node Postgres (Get ...), dibersihkan:\n//   kunci dinormalisasi, row_number dibuang, null -> '', teks di-trim,\n//   baris yang semua nilainya kosong dibuang (termasuk item alwaysOutputData).\n// v2.3: data dibaca 2 node (Baca Data & Baca Riwayat); nama 'Get ...' tetap dipakai di kode ini.\nconst DATA_SRC = { 'Get Gateway': ['Baca Data', 'gateway'], 'Get Customers': ['Baca Data', 'customers'], 'Get Partners': ['Baca Data', 'partners'],\n  'Get Threads': ['Baca Data', 'threads'], 'Get Departments': ['Baca Data', 'departments'], 'Get Guests': ['Baca Riwayat', 'guest'], 'Get Messages': ['Baca Riwayat', 'messages'] };\nfunction dataItems(nodeName) {\n  const src = DATA_SRC[nodeName];\n  const j = ($(src[0]).all()[0] || {}).json || {};\n  if (j.error) throw new Error('Route & Build Emails: node ' + src[0] + ' gagal (' + (j.error.message || j.error) + ').');\n  let v = j[src[1]];\n  if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = []; } }\n  return (Array.isArray(v) ? v : []).map((r) => ({ json: r }));\n}\nfunction rowsOf(nodeName) {\n  let items;\n  try {\n    items = DATA_SRC[nodeName] ? dataItems(nodeName) : $(nodeName).all();\n  } catch (e) {\n    if (/gagal \\(/.test(String(e && e.message))) throw e;\n    throw new Error(\"Route & Build Emails: data node '\" + nodeName + \"' tidak tersedia. \"\n      + \"Pastikan rantai Gmail Trigger -> Config DB -> Baca Data -> Kandidat Tiket -> Baca Riwayat -> \"\n      + \"node ini tersambung dan nama node \"\n      + \"tidak diubah.\");\n  }\n  const out = [];\n  for (const it of (Array.isArray(items) ? items : [])) {\n    const r = it ? it.json : null;\n    if (typeof r !== 'object' || r === null || Array.isArray(r)) continue;\n    const row = {};\n    let filled = false;\n    for (const k of Object.keys(r)) {\n      const key = normKey(k);\n      if (!key || key === 'row_number') continue;\n      let v = r[k];\n      if (v === null || v === undefined) v = '';\n      if (typeof v === 'string') v = v.trim();\n      // kolom ganda setelah normalisasi (mis. 'Email' & ' EMAIL'): yang berisi menang\n      if (v === '' && row[key] !== undefined && row[key] !== '') continue;\n      row[key] = v;\n      if (v !== '') filled = true;\n    }\n    if (filled) out.push(row);\n  }\n  return out;\n}\n\n// isExample(e): alamat contoh template (example.com / yourdomain.com).\nfunction isExample(e) {\n  const s = lc(e);\n  return s.endsWith('@example.com') || s.endsWith('@yourdomain.com');\n}\n\n// Email masuk: SEMUA item trigger (v1.11 multi-email), lampiran ikut.\n// v1.32: eksekusi dari form website -> item dari node NODE_FORM ({ form: {...} }).\nlet triggerItems = [];\nlet FROM_FORM_RUN = false;\ntry { triggerItems = $(NODE_TRIGGER).all(); } catch (e) { triggerItems = []; }\nif (!triggerItems.length) {\n  try {\n    triggerItems = $(NODE_FORM).all();\n    FROM_FORM_RUN = triggerItems.length > 0;\n  } catch (e) { triggerItems = []; }\n}\nconst carriers = [];\nfor (let idx = 0; idx < triggerItems.length; idx++) {\n  const it = triggerItems[idx] || {};\n  const mail = (typeof it.json === 'object' && it.json !== null) ? it.json : {};\n  const c = FROM_FORM_RUN\n    ? { json: { kind: 'form', idx: idx, email: {}, form: (mail.form && typeof mail.form === 'object') ? mail.form : {} } }\n    : { json: { kind: 'email', idx: idx, email: mail } };\n  if (it.binary) c.binary = it.binary;   // v1.39: lampiran form / portal juga diteruskan\n  carriers.push(c);\n}\nif (!carriers.length) return [];\n// v1.32: hasil untuk halaman form (diisi processOne, dikirim lewat item pertama)\nlet FORM_RESULT = null;\nfunction setForm(ok, message, extra) {\n  FORM_RESULT = Object.assign({ ok: ok, message: message }, extra || {});\n}\n\n// Tab Gateway: baris pertama yang berisi gateway_email.\nconst gatewayRows = rowsOf('Get Gateway');\nlet gatewayRow = null;\nfor (const r of gatewayRows) {\n  if (lc(r.gateway_email)) {\n    gatewayRow = r;\n    break;\n  }\n}\nif (gatewayRow === null) {\n  throw new Error(\"Tabel mailgate.gateway kosong atau kolom 'gateway_email' tidak ada. \"\n    + \"Isi 1 baris: gateway_email | gateway_name | admin_email.\");\n}\n\n// Tab Customers / Partners: baris tanpa email valid & baris contoh diabaikan.\n// EXTEND: untuk fitur \"partner aktif\", tambahkan kondisi kolom aktif di sini.\nconst validPerson = (r) => r.email && isValidEmail(lc(r.email)) && !isExample(r.email);\nconst customers = rowsOf('Get Customers').filter(validPerson);\nconst partners = rowsOf('Get Partners').filter(validPerson);\n// v2.6/v2.7: DIVISI TEAM - nama divisi dari Dashboard (kolom partners.division; kosong = Customer Service)\nconst DIV_CS = 'Customer Service', DIV_TS = 'Technical Support';\nfunction divOf(v) {   // v2.7: divisi dinamis (nama bebas, maks 60 karakter)\n  const x = String(v === null || v === undefined ? '' : v).replace(/\\s+/g, ' ').trim().slice(0, 60);\n  const k = x.toLowerCase().replace(/[^a-z0-9]/g, '');\n  if (!k) return '';\n  if (k === 'cs' || k === 'customerservice') return DIV_CS;\n  if (k === 'ts' || k === 'technicalsupport') return DIV_TS;\n  return x;\n}\n// v2.14: Partner default (departments.is_default = TRUE; bawaan DikodeWorks). Tanpa default (database lama) = Customer Service.\nlet DIV_DEFAULT = DIV_CS;\ntry {\n  const dd = rowsOf('Get Departments').find((x) => String(x.is_default || '').toUpperCase() === 'TRUE');\n  if (dd && divOf(dd.name)) DIV_DEFAULT = divOf(dd.name);\n} catch (e) { DIV_DEFAULT = DIV_CS; }\nfor (const p of partners) p.division = divOf(p.division) || DIV_DEFAULT;\n// teamOf(div): anggota team divisi tiket; tanpa divisi / divisi kosong anggotanya -> semua team\nfunction teamOf(div) {\n  const d = divOf(div);\n  if (!d) return partners;\n  const t = partners.filter((p) => lc(p.division) === lc(d));\n  return t.length ? t : partners;\n}\n// v2.12: PROFIL PARTNER (tabel departments, diatur di Dashboard > Management > Partners): signature HTML + logo.\nconst CFG_PUBLIC_BASE = 'https://mailgate.altruist-anagata.com';   // EXTEND: domain Worker MailGate (logo: /logo/<key>)\nlet partnerProfiles = [];\ntry { partnerProfiles = rowsOf('Get Departments'); } catch (e) { partnerProfiles = []; }\nfunction profileOf(div) {\n  const k = lc(divOf(div) || DIV_DEFAULT);\n  return partnerProfiles.find((d) => lc(divOf(d.name)) === k) || null;\n}\n// sanitizeSigHtml(h): buang tag/atribut berbahaya dari signature HTML (script, iframe, form, on*=, javascript:).\nfunction sanitizeSigHtml(h) {\n  let s = String(h || '').slice(0, 20000);\n  s = s.replace(/<(script|style|iframe|object|embed|form|textarea|select|button|noscript|template)\\b[\\s\\S]*?<\\/\\1\\s*>/gi, '');\n  s = s.replace(/<\\/?(script|style|iframe|object|embed|form|input|textarea|select|button|link|meta|base|frame|frameset|noscript|template)\\b[^>]*>/gi, '');\n  s = s.replace(/\\son[a-z]+\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)/gi, '');\n  s = s.replace(/(href|src|background|action)\\s*=\\s*([\"']?)\\s*(javascript|vbscript|data)\\s*:[^\"'\\s>]*\\2/gi, '$1=\"#\"');\n  return s;\n}\nfunction attrEsc(v) { return replaceAllStr(esc(v), '\"', '&quot;'); }\n// renderSigHtml(prof, p): signature HTML Partner untuk anggota p (nama anggota otomatis).\nfunction renderSigHtml(prof, p) {\n  const key = String(prof.logo_key || '');\n  const logoUrl = /^[a-f0-9]{32}$/.test(key) ? CFG_PUBLIC_BASE + '/logo/' + key : '';\n  const logo = logoUrl ? '<img src=\"' + logoUrl + '\" alt=\"' + attrEsc(prof.name || '') + '\" style=\"display:block;max-width:180px;max-height:64px;border:0;outline:none;text-decoration:none\">' : '';\n  const nm = esc(clean(p.name || ''));\n  let h = sanitizeSigHtml(prof.signature_html);\n  const hasName = h.indexOf('{{name}}') !== -1;\n  h = replaceAllStr(h, '{{name}}', nm);\n  h = replaceAllStr(h, '{{company}}', esc(clean(p.company || '')));\n  h = replaceAllStr(h, '{{partner}}', esc(clean(prof.name || '')));\n  h = replaceAllStr(h, '{{logo_url}}', logoUrl);\n  h = replaceAllStr(h, '{{logo}}', logo);\n  if (!hasName && nm) h += '<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:bold;color:#222\">' + nm + '</div>';\n  return '<div style=\"margin:4px 0 12px\">' + h + '</div>';\n}\nfunction sigHtmlToText(h) {\n  return htmlToText(String(h).replace(/<\\/(td|th|table|h[1-6])>/gi, '</div>').replace(/<img\\b[^>]*>/gi, ''))\n    .split('\\n').map((x) => x.replace(/\\s+/g, ' ').trim()).filter((x, i, a) => x || (i > 0 && a[i - 1])).join('\\n').trim();\n}\nconst config = { gateway: gatewayRow, customers: customers, partners: partners };\n\n// Tab Threads & Guest: threads & guests MUTABLE - tiket/guest baru dari email\n// sebelumnya dalam poll yang sama ditambahkan ke sini (lihat MAIN).\nconst threads = rowsOf('Get Threads').filter((r) => String(r.ticket_id || '').trim() !== '');\nfor (const t of threads) t.ticket_id = String(t.ticket_id).trim();\nconst guests = rowsOf('Get Guests').filter((r) => String(r.ticket_id || '').trim() !== '' && r.email);\nfor (const g of guests) {\n  g.ticket_id = String(g.ticket_id).trim();\n  // v1.31: kolom active kosong (baris lama) = aktif\n  const av = lc(g.active);\n  g.active = !(av === 'false' || av === 'no' || av === 'tidak' || av === '0' || av === 'n' || av === 'off');\n}\n// guestState(ticketId): status guest per alamat untuk 1 tiket. Baris TERAKHIR\n//   (urutan sheet, lalu baris baru dalam poll ini) menentukan status. (v1.31)\nfunction guestState(ticketId) {\n  const map = new Map();\n  for (const g of guests) {\n    if (!sameId(g.ticket_id, ticketId)) continue;\n    const em = lc(g.email);\n    if (!em) continue;\n    const prev = map.get(em);\n    map.set(em, {\n      email: em, name: String(g.name || (prev ? prev.name : '') || ''),\n      added_by: String((prev && prev.added_by) || g.added_by || ''),\n      added_at: String((prev && prev.added_at) || g.added_at || ''),\n      active: g.active !== false,\n    });\n  }\n  return map;\n}\n\n// v2.3: daftar ID tiket yang pernah tercatat di tabel guest (cek ID unik tiket baru).\nlet GUEST_IDS = new Set();\ntry { const gj = ($('Baca Riwayat').all()[0] || {}).json || {}; let gi = gj.guest_ids; if (typeof gi === 'string') gi = JSON.parse(gi);\n  GUEST_IDS = new Set((Array.isArray(gi) ? gi : []).map((x) => String(x).toUpperCase())); } catch (e) { GUEST_IDS = new Set(); }\n// Tab Messages (v1.15): riwayat percakapan per tiket. MUTABLE seperti threads.\nconst messages = rowsOf('Get Messages').filter((r) => String(r.ticket_id || '').trim() !== '');\nfor (const x of messages) {\n  x.ticket_id = String(x.ticket_id).trim();\n  x.msg_id = String(x.msg_id === undefined ? '' : x.msg_id);\n  x.body = String(x.body === undefined ? '' : x.body);\n  x.cc = String(x.cc === undefined || x.cc === null ? '' : x.cc);   // v1.25 (kolom opsional)\n}\n\n// Set alamat partner -> menentukan blok info customer hanya dikirim ke partner.\nconst partnerSet = new Set();\nfor (const p of partners) partnerSet.add(lc(p.email));\n\n// ==================== IDENTITAS GATEWAY (node Data Sheet) ===================\n// gateway_email (tab Gateway) = alamat akun Gmail gateway: tujuan Reply-To\n// SEMUA email keluar (POLOS - lihat FIX v1.9 di header), cegah loop, samarkan\n// email partner. Placeholder / format salah -> HENTIKAN eksekusi dengan pesan jelas.\nconst gwRow = (typeof config.gateway === 'object' && config.gateway !== null)\n  ? config.gateway : {};\nconst gw = lc(gwRow.gateway_email);\nconst GW_NAME = String(gwRow.gateway_name || 'MailGate').trim();  // DISPLAY NAME semua email keluar\nconst _admin = lc(gwRow.admin_email);\nconst ADMIN = (!_admin || _admin.endsWith('@example.com') || _admin.endsWith('@yourdomain.com'))\n  ? '' : _admin;\n\n// _gwOk(e): validasi cepat alamat gateway (bukan placeholder contoh).\nfunction _gwOk(e) {\n  if (!e || e.split('@').length - 1 !== 1) return false;\n  if (isSpace(e)) return false;\n  const at = e.indexOf('@');\n  const local = e.slice(0, at);\n  const domain = e.slice(at + 1);\n  if (!local || !domain || domain.indexOf('.') === -1) return false;\n  if (e.endsWith('@example.com') || e.endsWith('@yourdomain.com')) return false;\n  return true;\n}\n\nif (!_gwOk(gw)) {\n  throw new Error(\"Alamat gateway belum diisi/valid. Isi kolom 'gateway_email' pada tab \"\n    + \"mailgate.gateway (PostgreSQL) dengan alamat akun Gmail gateway yang asli.\");\n}\n\nconst gwParts = gw.split('@');\nconst gwLocal = gwParts[0];\nconst gwDomain = gwParts[1];\n\n// matchPlus(e): deteksi alamat gateway+TICKET@domain (email LAMA) -> ID\n//   tiket / null.\nfunction matchPlus(e) {\n  const s = lc(e);\n  const pre = gwLocal + '+';\n  const suf = '@' + gwDomain;\n  if (!s.startsWith(pre) || !s.endsWith(suf)) return null;\n  const tag = s.slice(pre.length, s.length - suf.length);\n  if (!(tag.length >= 4 && tag.length <= 12)) return null;\n  for (const ch of tag) {\n    if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'))) return null;\n  }\n  return tag.toUpperCase();\n}\n\n// isGateway(e): alamat gateway sendiri atau varian plus-nya.\nfunction isGateway(e) {\n  const s = lc(e);\n  return s === gw || matchPlus(s) !== null;\n}\n\n// fmtDate(v): tanggal email -> 'Jum, 13 Nov 2026 00:43 (GMT+7)'. Dihitung\n//   manual (tanpa Intl) agar sama di semua server n8n. Tak terbaca -> apa adanya.\nfunction fmtDate(v) {\n  const t = timeKey(v);\n  if (t === null) return String(v === null || v === undefined ? '' : v);\n  const d = new Date(t + CFG_TZ_OFFSET_HOURS * 3600000);\n  const days = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];\n  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];\n  const p2 = (n) => (n < 10 ? '0' : '') + n;\n  return days[d.getUTCDay()] + ', ' + d.getUTCDate() + ' ' + months[d.getUTCMonth()] + ' '\n    + d.getUTCFullYear() + ' ' + p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes())\n    + ' (' + CFG_TZ_LABEL + ')';\n}\n\n// ==================== v1.30: MASA LAYANAN & STATUS TIKET ====================\n// parseDay(v): sel tanggal -> [tahun, bulan, hari] | null. Format: YYYY-MM-DD,\n//   YYYY/MM/DD, DD/MM/YYYY, DD-MM-YYYY, angka serial Google Sheets, atau teks\n//   tanggal lain yang dikenali Date.parse.\nfunction parseDay(v) {\n  if (v === null || v === undefined) return null;\n  const ok = (y, mo, d) => (y > 1900 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? [y, mo, d] : null);\n  if (typeof v === 'number' && isFinite(v)) {\n    if (v < 20000 || v > 80000) return null;\n    const d = new Date(Math.round((v - 25569) * 86400000));\n    return ok(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());\n  }\n  const s = String(v).trim();\n  if (!s) return null;\n  let mt = /^(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})/.exec(s);\n  if (mt) return ok(+mt[1], +mt[2], +mt[3]);\n  mt = /^(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{4})/.exec(s);\n  if (mt) return ok(+mt[3], +mt[2], +mt[1]);               // format Indonesia: hari/bulan/tahun\n  if (/^\\d+(\\.\\d+)?$/.test(s)) return parseDay(Number(s));\n  const t = Date.parse(s);\n  if (isNaN(t)) return null;\n  const d = new Date(t + CFG_TZ_OFFSET_HOURS * 3600000);\n  return ok(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());\n}\n// dayStart(d): awal hari d (00:00 zona CFG_TZ) dalam milidetik UTC.\nfunction dayStart(d) { return Date.UTC(d[0], d[1] - 1, d[2]) - CFG_TZ_OFFSET_HOURS * 3600000; }\n// fmtDay(d): [2026,12,31] -> '31 Des 2026'. null -> '-'.\nfunction fmtDay(d) {\n  if (!d) return '-';\n  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];\n  return d[2] + ' ' + months[d[1] - 1] + ' ' + d[0];\n}\n// serviceOf(row, whenMs): status masa layanan customer pada waktu whenMs.\n//   Kolom kosong = tanpa batas. state: 'active' | 'not_started' | 'expired'.\nfunction serviceOf(row, whenMs) {\n  const r0 = (typeof row === 'object' && row !== null) ? row : {};\n  const s = parseDay(r0.service_start);\n  const e = parseDay(r0.service_end);\n  const out = { active: true, state: 'active', start: s, end: e };\n  if (!CFG_SERVICE_CHECK || (!s && !e)) return out;\n  const now = (typeof whenMs === 'number' && !isNaN(whenMs)) ? whenMs : Date.now();\n  if (s && now < dayStart(s)) { out.active = false; out.state = 'not_started'; }\n  else if (e && now >= dayStart(e) + 86400000) { out.active = false; out.state = 'expired'; }\n  return out;\n}\n// isAutoReply(headers, subject): email balasan otomatis (Out of Office, dsb.)\n//   -> tidak dibalas otomatis lagi (cegah ping-pong antar mesin).\nfunction isAutoReply(headers, subject) {\n  const as = lc(hdr(headers, 'auto-submitted'));\n  if (as && as.indexOf('auto-') !== -1) return true;\n  const pr = lc(hdr(headers, 'precedence'));\n  if (pr && (pr.indexOf('bulk') !== -1 || pr.indexOf('junk') !== -1 || pr.indexOf('auto_reply') !== -1\n    || pr.indexOf('list') !== -1)) return true;\n  if (hdr(headers, 'x-autoreply') || hdr(headers, 'x-autorespond')) return true;\n  const sj = lc(subject);\n  return sj.startsWith('automatic reply') || sj.startsWith('auto reply') || sj.startsWith('auto-reply')\n    || sj.startsWith('out of office') || sj.startsWith('balasan otomatis');\n}\n// hasCloseKeyword(t): isi memuat salah satu CFG_CLOSE_KEYWORDS sebagai kata utuh.\nfunction hasCloseKeyword(t) {\n  const words = String(t || '').toLowerCase().split(/[^\\p{L}\\p{N}]+/u);\n  return CFG_CLOSE_KEYWORDS.some((k) => words.indexOf(String(k).toLowerCase()) !== -1);\n}\n// isClosed(th): baris Threads berstatus closed.\nfunction isClosed(th) {\n  return !!th && lc(th.status) === 'closed';\n}\n\n// cutHistoryCopy(t): potong salinan riwayat gateway yang ikut terbawa tanpa\n//   baris \"On ... wrote:\" (mis. klien yang menempel kutipan polos): mulai dari\n//   baris pertama berawalan 'Subtitle : ' (header blok riwayat, v1.15).\nfunction cutHistoryCopy(t) {\n  const lines = String(t).split('\\n');\n  for (let i = 0; i < lines.length; i++) {\n    const lo = lines[i].trimStart().toLowerCase();\n    if (lo.startsWith('subtitle :')) return lines.slice(0, i).join('\\n');\n    // v1.25: judul bagian 'Pesan Baru' / 'Riwayat Email' (salinan polos body gateway)\n    const tl = lines[i].trim();\n    if (i > 0 && (tl === CFG_LABEL_NEW || tl === CFG_LABEL_HISTORY)) return lines.slice(0, i).join('\\n');\n    // v1.21: blok info partner 'Ticket Number : ...' + 'Customer Name : ...'\n    if (lo.startsWith('ticket number :') && i + 1 < lines.length\n      && lines[i + 1].trimStart().toLowerCase().startsWith('customer name :')) {\n      return lines.slice(0, i).join('\\n');\n    }\n    // v1.16: kotak keterangan 'Partner/Customer/Guest Name : ...' + 'Date : ...'\n    if ((lo.startsWith('partner name :') || lo.startsWith('customer name :')\n      || lo.startsWith('guest name :')) && i + 1 < lines.length\n      && lines[i + 1].trimStart().toLowerCase().startsWith('date :')) {\n      return lines.slice(0, i).join('\\n');\n    }\n  }\n  return String(t);\n}\n\n// stripQuotedText(raw): teks BARU saja dari email customer/guest - kutipan\n//   balasan (On ... wrote:, > ..., Original Message, salinan riwayat) dibuang,\n//   signature pengirim DIPERTAHANKAN. Dipakai untuk riwayat (v1.15).\nfunction stripQuotedText(raw) {\n  let t = String(raw).split('\\r').join('');\n  const cut = findQuoteCut(t);\n  if (cut > -1) t = t.slice(0, cut);\n  const lines = t.split('\\n');\n  for (let i = 0; i < lines.length; i++) {\n    if (lines[i].trimStart().startsWith('>')) {\n      t = lines.slice(0, i).join('\\n');\n      break;\n    }\n  }\n  return cutHistoryCopy(t).trim();\n}\n\n// trailingAfterQuote(raw): teks pengirim SETELAH blok kutipan '>' (v1.28) -\n//   mis. signature Gmail yang secara default diletakkan di bawah kutipan.\n//   Baris pemisah '-- ' di awal dibuang. '' bila tidak ada.\nfunction trailingAfterQuote(raw) {\n  const lines = String(raw || '').split('\\r').join('').split('\\n');\n  let last = -1;\n  for (let i = 0; i < lines.length; i++) {\n    if (lines[i].trimStart().startsWith('>')) last = i;\n  }\n  if (last === -1) return '';\n  const tail = lines.slice(last + 1);\n  while (tail.length && !tail[0].trim()) tail.shift();\n  if (tail.length && tail[0].trim() === '--') tail.shift();\n  while (tail.length && !tail[tail.length - 1].trim()) tail.pop();\n  const t = tail.join('\\n').trim();\n  if (!t || findQuoteCut('\\n' + t) > -1) return '';      // bukan kutipan lain\n  return t;\n}\n\n// removeBlockquotes(h): buang semua elemen <blockquote>...</blockquote>\n//   (bersarang) dari HTML - kutipan email lama di email HTML-only (v1.28).\nfunction removeBlockquotes(h) {\n  const s = String(h || '');\n  const lo = s.toLowerCase();\n  let out = '';\n  let i = 0;\n  while (true) {\n    const k = lo.indexOf('<blockquote', i);\n    if (k === -1) return out + s.slice(i);\n    out += s.slice(i, k);\n    let depth = 0;\n    let j = k;\n    while (j < s.length) {\n      const o = lo.indexOf('<blockquote', j);\n      const c = lo.indexOf('</blockquote>', j);\n      if (c === -1) { j = s.length; break; }\n      if (o !== -1 && o < c) { depth++; j = o + 11; } else { depth--; j = c + 13; if (depth === 0) break; }\n    }\n    i = j;\n  }\n}\n\n// fullNewBody(m, plain): body UTUH pesan baru customer/guest (v1.28):\n//   teks sebelum kutipan + teks pengirim SETELAH kutipan (signature di bawah).\n//   Email tanpa teks polos (HTML saja): kutipan <blockquote> & baris\n//   atribusi 'On ... wrote:' dibuang, sisanya (termasuk signature) dipakai.\nfunction fullNewBody(m, plain) {\n  if (String(m.text || '').trim()) {\n    const head = stripQuotedText(plain);\n    const tail = trailingAfterQuote(plain);\n    return tail ? (head ? head + '\\n\\n' + tail : tail) : head;\n  }\n  const h = String(m.html || m.textAsHtml || '');\n  if (!h) return stripQuotedText(plain);\n  const lines = htmlToText(removeBlockquotes(h)).split('\\n');\n  const keep = [];\n  for (let i = 0; i < lines.length; i++) {\n    const lo = lines[i].trim().toLowerCase();\n    const attr = (lo.startsWith('on ') && lo.endsWith('wrote:')) || (lo.startsWith('pada ') && lo.endsWith('menulis:'))\n      || ((lo.endsWith('wrote:') || lo.endsWith('menulis:')) && keep.length\n        && /^(on|pada) /.test(keep[keep.length - 1].trim().toLowerCase()));\n    if (attr) {\n      if (!(lo.startsWith('on ') || lo.startsWith('pada '))) keep.pop();   // atribusi 2 baris\n      continue;\n    }\n    keep.push(lines[i]);\n  }\n  return cutHistoryCopy(keep.join('\\n')).replace(/\\n{3,}/g, '\\n\\n').trim();\n}\n\n// sanitizePartnerBody(raw, allPartners): bersihkan isi balasan partner\n//   SEBELUM dikirim ke customer.\n//     1) Buang riwayat kutipan (On ... wrote:, > ..., Original Message)\n//        -> mencegah kebocoran alamat partner di body.\n//     2) Buang signature ASLI partner (mulai dari baris penutup di 15 baris\n//        terakhir).\n//     3) Ganti semua alamat email partner yang tersisa dengan alamat gateway.\n//   Signature pengganti (memuat nama partner) ditambahkan oleh pemanggil.\n//   Keterbatasan: deteksi berbasis pola kata penutup (EXTEND: isClosingLine).\nfunction sanitizePartnerBody(raw, allPartners) {\n  let t = String(raw).split('\\r').join('');\n  const cut = findQuoteCut(t);\n  if (cut > -1) t = t.slice(0, cut);\n  t = cutHistoryCopy(t);                                   // v1.15: salinan riwayat polos\n  let lines = t.split('\\n');\n  let qi = -1;\n  for (let idx = 0; idx < lines.length; idx++) {\n    if (lines[idx].trimStart().startsWith('>')) {\n      qi = idx;\n      break;\n    }\n  }\n  if (qi > -1) lines = lines.slice(0, qi);\n  const start = Math.max(0, lines.length - 15);\n  let idx = -1;\n  for (let i = start; i < lines.length; i++) {\n    if (i > 0 && isClosingLine(lines[i])) {\n      idx = i;\n      break;\n    }\n  }\n  if (idx === -1) {                                        // delimiter signature '--'\n    for (let i = 0; i < lines.length; i++) {\n      if (i > 0 && lines[i].trim() === '--') {\n        idx = i;\n        break;\n      }\n    }\n  }\n  if (idx > -1) lines = lines.slice(0, idx);\n  t = lines.join('\\n').trim();\n  for (const p of allPartners) {                           // samarkan alamat partner -> gateway\n    const pe = (typeof p === 'object' && p !== null) ? lc(p.email) : '';\n    if (pe) t = replaceCI(t, pe, gw);\n  }\n  return t;\n}\n\n\n// ==================== PROSES SATU EMAIL (v1.11) =============================\n// processOne(carrierItem): seluruh logika routing untuk SATU email masuk.\n//   Mengembalikan daftar item email keluar ([] = diabaikan).\nfunction processOne(carrierItem) {\n  const carrier = carrierItem.json;\n\n  // Lampiran (binary) hanya diteruskan jika ada. Nama propertinya (attachment_0,\n  // ...) dipakai oleh node Gmail Send berikutnya.\n  let binary = carrierItem.binary;\n  if (typeof binary !== 'object' || binary === null || Array.isArray(binary)\n      || Object.keys(binary).length === 0) {\n    binary = null;\n  }\n  const attachments = binary ? Object.keys(binary).join(',') : '';\n\n  // notifyAdmin(reason): buat email notifikasi ke admin. [] bila admin_email\n  //   kosong/nonaktif. (Mengirim: sender/subjectRaw/m sudah terisi di bawah.)\n  function notifyAdmin(reason) {\n    if (!ADMIN) return [];\n    const body = 'Reason: ' + String(reason) + '\\nFrom: ' + sender.email\n      + '\\nSubject: ' + subjectRaw + '\\nDate: ' + String(m.date || '');\n    return [{\n      json: {\n        to: ADMIN, cc: '', senderName: GW_NAME, replyTo: gw,\n        subject: '[Gateway Alert] ' + String(reason),\n        text: body, html: toHtml(body), attachments: '',\n        newThread: false, newGuests: [], saveMessage: false, newMessage: {},\n        updateTicket: false, ticketUpdate: {},\n      },\n    }];\n  }\n\n\n  // ==================== IDENTIFIKASI EMAIL MASUK ==============================\n  let m = carrier.email;\n  if (typeof m !== 'object' || m === null || Array.isArray(m)) m = {};\n  // v1.32: isian form website -> bentuk email masuk\n  const FROM_FORM = carrier.kind === 'form';\n  let FORM_DIV = '';                                      // v2.6: divisi pilihan customer (portal / form)\n  let FORM_CID = '';                                      // v2.8: Customer ID dari portal / form\n  if (FROM_FORM) {\n    const f = carrier.form || {};\n    if (f.error) {\n      setForm(false, String(f.error));\n      return [];\n    }\n    const fEmail = lc(f.email);\n    FORM_DIV = divOf(f.division);\n    FORM_CID = String(f.customer_id || '').replace(/\\s+/g, '').toUpperCase();\n    const ccArr = (Array.isArray(f.cc) ? f.cc : String(f.cc || '').split(/[,;\\s]+/)).map(lc).filter((x) => x);\n    m = {\n      from: { value: [{ address: fEmail, name: clean(f.name || '') }], text: fEmail },\n      to: { value: [{ address: gw, name: '' }], text: gw },\n      cc: { value: ccArr.map((x) => ({ address: x, name: '' })), text: ccArr.join(', ') },\n      subject: clean(f.subject || '') || '(no subject)',\n      text: String(f.message || ''),\n      html: '',\n      date: new Date().toISOString(),\n      messageId: '<form.' + Date.now().toString(36) + '.' + hash32(fEmail + '|' + String(f.subject || '') + '|' + Math.random(), 3).toString(36) + '@mailgate.form>',\n      headers: {},\n    };\n  }\n  let sender = parseAddr(m.from);\n  const subjectRaw = String(m.subject || '(no subject)');  // subjek mentah; yang DIKIRIM dinormalkan di OUTPUT\n  const norm = normSubj(subjectRaw);\n  let bodyText = String(m.text || '');\n  if (!bodyText) bodyText = htmlToText(String(m.html || m.textAsHtml || ''));\n  const bodyHtml = String(m.html || '') || toHtml(bodyText);\n  const headers = (typeof m.headers === 'object' && m.headers !== null && !Array.isArray(m.headers))\n    ? m.headers : {};\n  const DATE_NOW = String(m.date || '').trim() || hdr(headers, 'date');  // created_at/added_at = tanggal email\n\n  // Cegah loop: email dari gateway sendiri / pengirim tak terbaca -> abaikan.\n  if (!sender.email || isGateway(sender.email)) return [];\n\n  // PASTIKAN gateway_email = akun yang benar-benar menerima email ini.\n  // Sumber: Delivered-To / X-Original-To (envelope), cadangan: header To\n  // (tag plus dibuang). Bila sheet/node menulis alamat lain -> alert + berhenti.\n  const _recv = [];\n  for (const a of parseList(hdr(headers, 'delivered-to'))\n    .concat(parseList(hdr(headers, 'x-original-to')), parseList(m.to))) {\n    const e2 = stripPlus(a.email);\n    if (_recv.indexOf(e2) === -1) _recv.push(e2);\n  }\n  if (CFG_VERIFY_GATEWAY_ADDRESS && _recv.length && !_recv.includes(gw)) {\n    return notifyAdmin(\n      \"gateway_email (tab Gateway) tidak cocok dengan akun penerima email ini. \"\n      + \"konfigurasi='\" + gw + \"' vs penerima='\" + _recv.join(', ') + \"'. \"\n      + \"Perbaiki kolom gateway_email di tab Gateway agar sama dengan alamat akun Gmail \"\n      + \"pada credential n8n.\");\n  }\n\n  // Anti-spoofing: header authentication-results hanya dicek bila \"fail\" eksplisit.\n  const authBlob = flatStr(headers).toLowerCase();\n  if (CFG_BLOCK_ON_AUTH_FAIL && (authBlob.indexOf('spf=fail') !== -1\n    || authBlob.indexOf('dkim=fail') !== -1 || authBlob.indexOf('dmarc=fail') !== -1)) {\n    return notifyAdmin('SPF/DKIM/DMARC fail');\n  }\n\n  // Semua penerima email masuk (To + Cc) - sudah menerima email asli, tidak\n  // dikirimi salinan lagi. Alamat tidak valid sudah dibuang saat parseList.\n  const inbound = parseList(m.to).concat(parseList(m.cc));\n  const inboundSet = new Set();\n  // v1.32: penerima CC di form BELUM menerima apa pun -> tidak dianggap sudah menerima\n  if (!FROM_FORM) for (const a of inbound) inboundSet.add(a.email);\n\n  // ID tiket dari plus-address LAMA (gateway+ID@domain) pada To/Cc/Delivered-To.\n  const deliveredTo = parseList(hdr(headers, 'delivered-to') || hdr(headers, 'x-original-to'));\n  let tag = null;\n  for (const a of inbound.concat(deliveredTo)) {\n    const mt = matchPlus(a.email);\n    if (mt) {\n      tag = mt;\n      break;\n    }\n  }\n\n  // byTicket(tid): cari baris Threads dengan ID tiket (tanpa memandang huruf\n  //   besar/kecil).\n  function byTicket(tid) {\n    for (const t of threads) {\n      if (sameId(t.ticket_id, tid)) return t;\n    }\n    return null;\n  }\n\n  // Benih ID tiket: message-id Gmail (di-hash penuh, v1.11), fallback subjek+tanggal.\n  const ticketSeed = String(m.messageId || m.message_id || '')\n    || hdr(headers, 'message-id')\n    || String(m.id || '')\n    || (subjectRaw + '|' + DATE_NOW + '|' + String(bodyText.length));\n\n  // ==================== TENTUKAN PERAN & TIKET ================================\n  // v2.19 (server x): TANPA FILTER CUSTOMER. Partner dicek dulu; pengirim lain = customer\n  //   (terdaftar di tabel customers atau tidak). Email baru dari siapa pun diteruskan ke partner,\n  //   identitas partner tetap disamarkan. Dilewati: alamat gateway sendiri, balasan otomatis\n  //   (Out of Office, bulk/list) dan pengirim sistem (mailer-daemon, postmaster, no-reply).\n  let customer = null;\n  let partner = null;\n  for (const p of partners) {\n    if (lc(p.email) === sender.email) {\n      partner = p;\n      break;\n    }\n  }\n  if (partner === null) {\n    for (const c of customers) {\n      if (lc(c.email) === sender.email) {\n        customer = c;\n        break;\n      }\n    }\n    if (customer === null) {\n      if (!FROM_FORM && (isGateway(sender.email) || isAutoReply(headers, subjectRaw)\n        || /^(mailer-daemon|postmaster|no-?reply|do-?not-?reply)@/i.test(sender.email))) return [];\n      customer = { name: String(sender.name || ''), email: sender.email, company: '',\n        service_start: '', service_end: '', customer_id: '' };\n    }\n  }\n\n  // guestThreadOf(): tiket tempat pengirim tercatat sebagai guest (plus-address\n  //   lama, atau subjek sama; terbaru dulu). null bila tidak ada. (v1.31)\n  function guestThreadOf() {\n    let cands;\n    if (tag) {\n      const t0 = byTicket(tag);\n      cands = t0 ? [t0] : [];\n    } else {\n      cands = sortRecent(threads.filter((t) => normSubj(t.thread_subject) === norm));\n    }\n    for (const t of cands) {\n      for (const g of guests) {\n        if (sameId(g.ticket_id, t.ticket_id) && lc(g.email) === sender.email) return t;\n      }\n    }\n    return null;\n  }\n\n  // v2.8: CUSTOMER ID - tiket form hanya diteruskan bila Customer ID terdaftar, cocok dengan email\n  // pengirim, dan masa layanannya aktif. Gagal -> tidak ada email sama sekali; alasan tampil di portal / form.\n  // v2.13: ID Pelanggan opsional - kosong = cukup email customer terdaftar + masa layanan aktif (dicek di bawah).\n  if (FROM_FORM && FORM_CID) {\n    const cidOf = (c) => String((c && c.customer_id) || '').replace(/\\s+/g, '').toUpperCase();\n    const byId = customers.filter((c) => cidOf(c) === FORM_CID);\n    if (!byId.length) { setForm(false, 'ID Pelanggan tidak terdaftar. Tiket tidak diteruskan.'); return []; }\n    const own = byId.find((c) => lc(c.email) === sender.email);\n    if (!own) { setForm(false, 'ID Pelanggan tidak cocok dengan email akun ini. Tiket tidak diteruskan.'); return []; }\n    const sv = serviceOf(own, timeKey(DATE_NOW));\n    if (!sv.active) {\n      setForm(false, sv.state === 'expired'\n        ? 'Masa layanan ID Pelanggan ini sudah berakhir (' + fmtDay(sv.end) + '). Tiket tidak diteruskan.'\n        : 'Masa layanan ID Pelanggan ini belum dimulai (' + fmtDay(sv.start) + '). Tiket tidak diteruskan.');\n      return [];\n    }\n  }\n  // v1.32: form hanya untuk customer terdaftar\n  if (FROM_FORM && !customer) {\n    setForm(false, 'Email ' + sender.email + ' belum terdaftar sebagai customer. Silakan hubungi kami untuk pendaftaran.');\n    return [];\n  }\n\n  let role = null;\n  let ticket = null;\n  let thread = null;\n  let isNewThread = false;\n  let reopen = false;                                     // v1.30: tiket tertutup dibuka kembali\n\n  if (customer) {\n    role = 'customer';\n    // 1) tiket dari plus-address (harus milik customer ini)\n    // 2) cadangan: subjek sama dengan tiket customer ini\n    // 3) tiket baru\n    let th = tag ? byTicket(tag) : null;\n    if (th && lc(th.customer_email) !== sender.email) th = null;   // tiket milik customer lain -> abaikan\n    if (th === null && !tag && !FROM_FORM) {                         // v1.32: form = selalu tiket baru\n      const cands = threads.filter(\n        (t) => lc(t.customer_email) === sender.email && normSubj(t.thread_subject) === norm);\n      th = cands.length ? sortRecent(cands)[0] : null;\n    }\n    if (th !== null && isClosed(th) && !CFG_REOPEN_ON_CUSTOMER_REPLY) th = null;   // v1.30: tiket baru\n    const gth = (th === null && !FROM_FORM) ? guestThreadOf() : null;   // v1.31: rekan customer yang di-CC di tiket lain\n    if (th !== null) {\n      thread = th;\n      ticket = String(th.ticket_id).toUpperCase();\n      reopen = isClosed(th);                                // v1.30\n    } else if (gth !== null) {\n      role = 'guest';\n      thread = gth;\n      ticket = String(gth.ticket_id).toUpperCase();\n      reopen = isClosed(gth) && CFG_REOPEN_ON_CUSTOMER_REPLY;\n    } else {\n      // taken: ID sudah dipakai tiket lain (Threads) atau tercatat di tab Guest.\n      ticket = makeTicketId(ticketSeed, (id) => threads.some((t) => sameId(t.ticket_id, id))\n        || guests.some((g) => sameId(g.ticket_id, id)) || GUEST_IDS.has(String(id).toUpperCase()));   // v2.3: semua ID di tabel guest\n      isNewThread = true;\n    }\n  } else if (partner) {\n    role = 'partner';\n    // Partner selalu membalas tiket yang sudah ada. Urutan pencarian (v1.11):\n    //   1) plus-address lama gateway+ID@domain\n    //   2) \"Ticket Number : XXXXXX\" di kutipan balasan (blok info dari gateway);\n    //      diutamakan ID yang subjek tiketnya sama dengan subjek balasan\n    //   3) cadangan subjek - HANYA bila tidak ambigu (semua kandidat milik\n    //      customer yang sama). Ambigu -> alert admin, TIDAK diteruskan.\n    let th = tag ? byTicket(tag) : null;\n    if (!th) {\n      const ids = findTicketNumbers(String(m.text || '') + '\\n'\n        + htmlToText(String(m.html || m.textAsHtml || '')));\n      let first = null;\n      for (const id of ids) {\n        const t0 = byTicket(id);\n        if (!t0) continue;\n        if (first === null) first = t0;\n        if (normSubj(t0.thread_subject) === norm) {\n          th = t0;\n          break;\n        }\n      }\n      if (!th) th = first;\n    }\n    if (!th) {\n      const cands = sortRecent(threads.filter((t) => normSubj(t.thread_subject) === norm));\n      const owners = new Set(cands.map((t) => lc(t.customer_email)));\n      if (owners.size > 1) {\n        return notifyAdmin('Balasan partner AMBIGU - tidak diteruskan: subjek cocok dengan '\n          + cands.length + ' tiket milik ' + owners.size + ' customer berbeda ('\n          + cands.map((t) => String(t.ticket_id).toUpperCase()).join(', ') + ') dan tidak ada '\n          + \"'Ticket Number' di kutipan. Minta partner membalas dengan menyertakan kutipan \"\n          + 'email asli (berisi Ticket Number).');\n      }\n      th = cands.length ? cands[0] : null;\n    }\n    if (th === null || th === undefined) {\n      return notifyAdmin('Balasan partner: tiket tidak ditemukan (tanpa ID & subjek tidak cocok)');\n    }\n    thread = th;\n    ticket = String(th.ticket_id).toUpperCase();\n  } else {\n    // Bukan customer/partner: hanya diterima bila tercatat sebagai guest tiketnya.\n    const th = guestThreadOf();\n    if (th === null) {\n      if (CFG_ALERT_UNKNOWN_SENDER) {\n        return notifyAdmin('Pengirim tidak dikenal (bukan customer/partner/guest)');\n      }\n      return [];\n    }\n    role = 'guest';\n    thread = th;\n    ticket = String(th.ticket_id).toUpperCase();\n    reopen = isClosed(th) && CFG_REOPEN_ON_CUSTOMER_REPLY;   // v1.30\n  }\n\n  // ==================== v1.30: MASA LAYANAN CUSTOMER ==========================\n  // Email customer (atau guest tiketnya) di luar service_start..service_end\n  // TIDAK diteruskan ke partner. Pengirim menerima balasan otomatis.\n  let serviceRow = null;\n  {\n    const ce = thread ? lc(thread.customer_email) : sender.email;\n    for (const c of customers) {\n      if (lc(c.email) === ce) { serviceRow = c; break; }\n    }\n  }\n  const service = serviceOf(serviceRow || {}, timeKey(DATE_NOW));\n  if ((role === 'customer' || role === 'guest') && !service.active) {\n    const out = [];\n    if (FROM_FORM) setForm(false, 'Masa layanan untuk email ini tidak aktif, sehingga tiket belum dapat dibuat. Informasi masa layanan telah kami kirim ke email Anda.');\n    if (!isAutoReply(headers, subjectRaw)) {\n      const nm = clean(sender.name || (role === 'customer' && customer ? customer.name : '')) || 'Bapak/Ibu';\n      const co = clean((serviceRow || {}).company || '');\n      const ended = service.state === 'expired';\n      const lines = [\n        'Yth. ' + nm + ',',\n        '',\n        'Terima kasih atas email Anda. Mohon maaf, email ini tidak dapat kami teruskan karena masa layanan '\n          + 'Professional Services' + (co ? ' untuk ' + co : '') + (ended ? ' sudah berakhir.' : ' belum dimulai.'),\n        '',\n        'Masa layanan',\n        'Mulai    : ' + fmtDay(service.start),\n        'Berakhir : ' + fmtDay(service.end),\n        '',\n      ];\n      if (CFG_SERVICE_CONTACT) lines.push(CFG_SERVICE_CONTACT, '');\n      else lines.push(ended ? 'Untuk perpanjangan layanan, silakan hubungi account manager atau tim kami.'\n        : 'Email Anda dapat diproses mulai tanggal di atas.', '');\n      lines.push('Email ini dikirim otomatis oleh sistem ' + GW_NAME + '.');\n      const body = lines.join('\\n');\n      out.push({\n        json: {\n          to: sender.email, cc: '', senderName: GW_NAME, replyTo: gw,\n          subject: 'Re: ' + (baseSubject(subjectRaw) || subjectRaw),\n          text: body, html: toHtml(body), attachments: '',\n          newThread: false, newGuests: [], saveMessage: false, newMessage: {},\n          updateTicket: false, ticketUpdate: {},\n        },\n      });\n    }\n    if (CFG_ALERT_SERVICE_INACTIVE) {\n      for (const a of notifyAdmin('Di luar masa layanan (' + (service.state === 'expired' ? 'berakhir' : 'belum mulai')\n        + ' ' + fmtDay(service.start) + ' s/d ' + fmtDay(service.end) + ') - email tidak diteruskan ke partner')) out.push(a);\n    }\n    return out;\n  }\n\n  // ==================== GUEST & CC (OPSIONAL, TIDAK ERROR) ====================\n  // v1.31: hanya PARTNER yang tidak boleh jadi guest (identitas partner). Rekan\n  // customer yang juga terdaftar di tab Customers tetap dicatat sebagai guest.\n  const registered = new Set();\n  for (const x of partners) {\n    const e2 = lc(x.email);\n    if (e2) registered.add(e2);\n  }\n\n  // v1.31: status guest tiket ini dari tab Guest (baris terakhir per alamat).\n  const gState = guestState(ticket);\n\n  // Guest baru / perubahan status. Alamat To/CC tak terdaftar = guest OPSIONAL;\n  // alamat tidak valid dibuang senyap - TIDAK pernah jadi error/alert.\n  //   - Email CUSTOMER PEMILIK TIKET (CFG_CC_MODE 'latest'): To/CC email ini =\n  //     daftar CC TERAKHIR -> alamat itu aktif, guest lain dinonaktifkan.\n  //   - Email partner: alamat baru ditambahkan (aktif), tidak ada yang dinonaktifkan.\n  //   - Email guest: tidak mengubah daftar guest.\n  const newGuests = [];                                    // baris untuk Save Guest (Append or Update)\n  const gRow = (em, nm, active, prev) => ({\n    ticket_id: ticket, email: em, name: String(nm || (prev ? prev.name : '') || ''),\n    added_by: prev && prev.added_by ? prev.added_by : sender.email,\n    added_at: prev && prev.added_at ? prev.added_at : DATE_NOW,\n    active: active ? 'TRUE' : 'FALSE', last_cc_at: DATE_NOW,\n    guest_key: String(ticket).toUpperCase() + '|' + em,\n  });\n  const ownerEmail = thread ? lc(thread.customer_email) : sender.email;\n  const isOwner = role === 'customer' && sender.email === ownerEmail;\n  const currentCc = new Set();\n  if (role !== 'guest') {\n    for (const a of inbound) {\n      const em = a.email;\n      if (!isValidEmail(em)) continue;\n      if (isGateway(em) || registered.has(em) || em === sender.email || em === ownerEmail) continue;\n      if (currentCc.has(em)) continue;\n      currentCc.add(em);\n      const prev = gState.get(em);\n      if (!prev || !prev.active || isOwner) newGuests.push(gRow(em, a.name, true, prev));\n    }\n  }\n  if (isOwner && CFG_CC_MODE !== 'all') {\n    for (const [em, g] of gState) {\n      if (g.active && !currentCc.has(em)) newGuests.push(gRow(em, g.name, false, g));\n    }\n  }\n  // Daftar guest AKTIF setelah email ini.\n  const activeGuests = [];\n  {\n    const st = new Map(gState);\n    for (const g of newGuests) st.set(g.email, { email: g.email, name: g.name, active: g.active === 'TRUE' });\n    for (const g of st.values()) if (g.active) activeGuests.push(g);\n  }\n  const ticketGuests = [];                                 // semua guest tiket (utk nama di riwayat)\n  for (const g of gState.values()) ticketGuests.push({ email: g.email, name: g.name });\n\n  // CC = guest AKTIF tiket ini (v1.31), kecuali pengirim & yang sudah menerima\n  // email asli (ada di To/Cc). Daftar disaring valid-alamat -> Gmail tidak error.\n  const ccOut = [];\n  for (const g of activeGuests) {\n    const em = g.email;\n    if (em === sender.email || inboundSet.has(em)) continue;\n    if (!isValidEmail(em)) continue;\n    if (ccOut.indexOf(em) === -1) ccOut.push(em);\n  }\n  const ccList = ccOut.join(',');\n\n  // ==================== PENERIMA & ISI PER PERAN ==============================\n  const base = baseSubject(subjectRaw);\n  const custEmail = thread ? lc(thread.customer_email) : sender.email;\n  let custRow = null;\n  for (const c of customers) {\n    if (lc(c.email) === custEmail) {\n      custRow = c;\n      break;\n    }\n  }\n  if (custRow === null) custRow = {};\n\n  // BLOK INFO untuk penerima partner. Urutan: Ticket Number -> Customer Name\n  // -> Customer Company -> Customer CC (v1.21) (+ Guest Name bila pengirim guest). Ditambahkan di AWAL\n  // body hanya bila penerima adalah partner (lihat bagian OUTPUT).\n  const headerLines = [];\n  if (custEmail) {\n    if (ticket) headerLines.push('Ticket Number : ' + String(ticket));\n    headerLines.push('Customer Name : ' + clean(custRow.name || sender.name || '')\n      + ' <' + custEmail + '>');\n    if (custRow.company) headerLines.push('Customer Company : ' + clean(custRow.company));\n    if (service.start || service.end) {                    // v1.30\n      headerLines.push('Service Period : ' + fmtDay(service.start) + ' - ' + fmtDay(service.end));\n    }\n    if (reopen) headerLines.push('Ticket Status : Reopened');   // v1.30\n    if (FROM_FORM) headerLines.push('Source : Form website');   // v1.32\n    // v1.31: tim yang di-CC customer = guest AKTIF tiket ini (CC terakhir)\n    const custCc = [];\n    for (const g of activeGuests) {\n      const gn = clean(g.name || '');\n      custCc.push(gn ? gn + ' <' + g.email + '>' : g.email);\n    }\n    headerLines.push('Customer CC : ' + (custCc.length ? custCc.join(', ') : '-'));\n    if (role === 'guest') {\n      let gSheet = null;\n      for (const x of ticketGuests) {\n        if (x.email === sender.email) {\n          gSheet = x;\n          break;\n        }\n      }\n      const gName = clean(sender.name || (gSheet ? gSheet.name : ''));  // display name header From email guest\n      headerLines.push('Guest Name : ' + (gName ? gName + ' <' + sender.email + '>' : sender.email));\n    }\n  }\n  const headerText = headerLines.join('\\n');\n  let headerHtml = '';\n  if (headerText) {\n    let rows = '';\n    for (const line of headerText.split('\\n')) {\n      const i2 = line.indexOf(' : ');\n      if (i2 > -1) {\n        rows += '<div><b>' + esc(line.slice(0, i2)) + '</b>' + esc(line.slice(i2)) + '</div>';\n      } else {\n        rows += '<div>' + esc(line) + '</div>';\n      }\n    }\n    headerHtml = '<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:13px;'\n      + 'line-height:1.5;color:#444;background:#f7f7f7;border-left:3px solid #c9c9c9;'\n      + 'padding:10px 14px;margin:0 0 16px\">' + rows + '</div>';\n  }\n\n  let senderName = '';\n  let newSig = '';                       // v1.26: signature utk bagian 'Pesan Baru'\n  let newSigHtml = '';                   // v2.12: signature HTML Partner (logo)\n  let text = '';\n  let html = '';\n  let targets = [];\n  let closing = false;                                    // v1.30: partner menutup tiket\n\n  // v2.6: divisi tiket = kolom threads.division (tiket lama) atau pilihan form (tiket baru); kosong = semua team\n  const ticketDiv = thread ? divOf(thread.division) : (isNewThread ? FORM_DIV : '');\n  if (role === 'customer') {\n    // Customer -> team divisi tiket (v2.6; tanpa divisi = semua team). Identitas customer pindah ke blok info.\n    senderName = GW_NAME;\n    text = bodyText;\n    html = bodyHtml;\n    targets = teamOf(ticketDiv).map((p) => lc(p.email));\n    if (!targets.length) return notifyAdmin('Tabel mailgate.partners kosong (isi data partner)');\n  } else if (role === 'partner') {\n    // Partner -> customer. Guest tiket ikut menerima lewat CC (ccList).\n    // Signature asli dibuang, signature sheet DITAMBAH (wajib memuat nama\n    // partner), alamat partner disamarkan menjadi alamat gateway.\n    let sig = String(partner.signature || '');\n    if (sig) {\n      sig = replaceAllStr(sig, '\\\\n', '\\n');\n    } else {\n      sig = replaceAllStr(CFG_SIGNATURE_TEMPLATE, '{{name}}', clean(partner.name || ''));\n      sig = replaceAllStr(sig, '{{company}}', clean(partner.company || ''));\n    }\n    const pName = clean(partner.name || '');\n    if (pName && sig.toLowerCase().indexOf(pName.toLowerCase()) === -1) {\n      sig += '\\n' + pName;                                   // jaminan: nama partner WAJIB muncul\n    }\n    newSig = sig;                                            // v1.26: signature tab Partners\n    const prof = profileOf(partner.division);                // v2.12: signature HTML Partner\n    if (prof && String(prof.signature_html || '').trim()) {\n      newSigHtml = renderSigHtml(prof, partner);\n      sig = sigHtmlToText(newSigHtml) || sig;\n      newSig = sig;\n    }\n    const body = sanitizePartnerBody(bodyText, partners);\n    closing = CFG_CLOSE_KEYWORDS.length > 0 && !isClosed(thread) && hasCloseKeyword(body);   // v1.30\n    text = (body ? body + '\\n\\n' : '') + sig;\n    html = newSigHtml ? (body ? toHtml(body) : '') + newSigHtml : toHtml(text);   // v2.12\n    senderName = GW_NAME;\n    targets = [custEmail];\n  } else {\n    // Guest -> customer DAN semua partner. Isi diteruskan apa adanya.\n    senderName = GW_NAME;\n    text = bodyText;\n    html = bodyHtml;\n    targets = [custEmail].concat(teamOf(ticketDiv).map((p) => lc(p.email)));   // v2.6: team divisi tiket\n  }\n\n  // ==================== RIWAYAT PERCAKAPAN (v1.15) ===========================\n  // Pesan ini disimpan ke tab Messages dalam bentuk BERSIH, lalu SEMUA pesan\n  // tiket disusun ulang jadi riwayat di setiap email keluar.\n  // v1.23: hanya ISI email - kutipan & signature dibuang (customer, guest, partner)\n  let msgBody;\n  let newFull = '';                                          // v1.27: body utuh utk 'Pesan Baru'\n  if (role === 'partner') {\n    msgBody = stripSignature(sanitizePartnerBody(bodyText, partners));\n  } else {\n    newFull = fullNewBody(m, bodyText);                      // v1.28: utuh di SETIAP sesi (signature di bawah kutipan ikut)\n    msgBody = stripSignature(newFull);                       // riwayat/tab Messages: tanpa signature\n  }\n  if (msgBody.length > CFG_MESSAGE_MAX_CHARS) {\n    msgBody = msgBody.slice(0, CFG_MESSAGE_MAX_CHARS) + '\\n[... dipotong ...]';\n  }\n  const msgId = String(m.messageId || m.message_id || '') || hdr(headers, 'message-id')\n    || String(m.id || '') || ticketSeed;\n  // v1.25: alamat yang di-CC pada email ini (customer/guest) - tanpa gateway,\n  // tanpa pengirim, tanpa alamat PARTNER (tidak boleh bocor ke partner lain).\n  const msgCc = [];\n  if (role !== 'partner') {\n    const seenM = new Set();\n    for (const a of inbound) {\n      const em = a.email;\n      if (!em || isGateway(em) || em === sender.email || partnerSet.has(em) || seenM.has(em)) continue;\n      seenM.add(em);\n      const nm = clean(a.name || '');\n      msgCc.push(nm ? nm + ' <' + em + '>' : em);\n    }\n  }\n  const newMsg = {\n    ticket_id: ticket, msg_id: msgId, role: role, sender_email: sender.email,\n    subject: subjectRaw, body: msgBody, created_at: DATE_NOW, cc: msgCc.join(', '),\n    sender_name: clean(sender.name || ''),                 // v1.29: tidak disimpan (hanya utk tampilan)\n  };\n  // Email yang sama diproses ulang (retry) -> pesan tidak disimpan dua kali.\n  const msgDup = messages.some((x) => sameId(x.ticket_id, ticket) && x.msg_id === msgId);\n\n  // v1.25 ANTI DUPLIKAT ISI: kunci = peran + pengirim + isi (tanpa signature,\n  // spasi & huruf besar diabaikan). Isi kosong tidak dianggap duplikat.\n  const normBody = (t) => stripSignature(String(t || '')).toLowerCase().split(/\\s+/).join(' ').trim();\n  const msgKey = (x) => {\n    const nb = normBody(x.body);\n    return nb ? lc(x.role) + '|' + lc(x.sender_email) + '|' + nb : '';\n  };\n  const newKey = msgKey(newMsg);\n  const prior = [];                       // pesan sebelumnya (urut diproses), tanpa duplikat\n  const seenKeys = new Set();\n  for (const x of messages) {\n    if (!sameId(x.ticket_id, ticket) || x.msg_id === msgId) continue;\n    const k = msgKey(x);\n    if (k && seenKeys.has(k)) continue;   // duplikat lama di tab Messages\n    if (k) seenKeys.add(k);\n    prior.push(x);\n  }\n  const contentDup = newKey !== '' && seenKeys.has(newKey);\n  // Pesan baru tampil di bagian 'Pesan Baru' -> salinan lamanya tidak diulang di riwayat.\n  const history = contentDup ? prior.filter((x) => msgKey(x) !== newKey) : prior;\n  if (CFG_HISTORY_NEWEST_FIRST) history.reverse();\n\n  // senderLine(x): keterangan pengirim pesan x.\n  //   Partner -> nama dari tab Partners + ALAMAT GATEWAY (alamat asli disembunyikan).\n  function senderLine(x) {\n    const role = lc(x.role);\n    const em = lc(x.sender_email);\n    if (role === 'partner') {\n      let nm = '';\n      for (const p of partners) {\n        if (lc(p.email) === em) { nm = clean(p.name || ''); break; }\n      }\n      return 'Partner Name : ' + (nm || 'Partner') + ' <' + gw + '>';\n    }\n    if (role === 'customer') {\n      let nm = '';\n      for (const c of customers) {\n        if (lc(c.email) === em) { nm = clean(c.name || ''); break; }\n      }\n      return 'Customer Name : ' + (nm ? nm + ' <' + em + '>' : em);\n    }\n    let nm = '';\n    for (const g of guests) {\n      if (sameId(g.ticket_id, x.ticket_id) && lc(g.email) === em) { nm = clean(g.name || ''); break; }\n    }\n    if (!nm) nm = clean(x.sender_name || '');               // v1.29: display name header From\n    return 'Guest Name : ' + (nm ? nm + ' <' + em + '>' : em);\n  }\n\n  // blockOf(x): 1 pesan -> {head, body}. Pesan customer ber-CC -> + 'Customer CC'.\n  function blockOf(x) {\n    const head = [senderLine(x), 'Date : ' + fmtDate(x.created_at)];\n    const cc = String(x.cc === undefined || x.cc === null ? '' : x.cc).trim();\n    if (lc(x.role) === 'customer' && cc) head.push('Customer CC : ' + cc);\n    return { head: head, body: stripSignature(String(x.body || '')) };\n  }\n  // historyFor(to): riwayat untuk penerima `to`. v1.33: sama untuk semua\n  //   penerima (customer, guest, partner) - lengkap & berurutan.\n  function historyFor(to) {\n    return history.map(blockOf);\n  }\n  const BOX_STYLE = 'font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;'\n    + 'color:#444;background:#f7f7f7;border-left:3px solid #c9c9c9;padding:10px 14px;margin:0 0 12px';\n  const LABEL_STYLE = 'font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:bold;'\n    + 'color:#1a73e8;letter-spacing:.5px;margin:18px 0 10px';\n  function blockText(b) { return b.head.join('\\n') + '\\n\\n' + b.body; }\n  function blockHtml(b) {\n    let rows = '';\n    for (const line of b.head) {\n      const k = line.indexOf(' : ');\n      rows += k > -1\n        ? '<div><b>' + esc(line.slice(0, k)) + '</b>' + esc(line.slice(k)) + '</div>'\n        : '<div>' + esc(line) + '</div>';\n    }\n    return '<div style=\"' + BOX_STYLE + '\">' + rows + '</div>' + toHtml(b.body);\n  }\n  // closedNotice(): [text, html] blok '=== Ticket Ditutup ===' untuk customer & guest (v1.30).\n  function closedNotice() {\n    const pn = clean(partner && partner.name ? partner.name : '') || 'Partner';\n    const head = ['Ticket Number : ' + ticket, 'Status : Closed', 'Ditutup oleh : ' + pn + ' <' + gw + '>',\n      'Date : ' + fmtDate(DATE_NOW)];\n    const msg = 'Percakapan ini telah dinyatakan selesai oleh partner dan tiket telah ditutup. '\n      + (CFG_REOPEN_ON_CUSTOMER_REPLY ? 'Jika masih ada pertanyaan, balas email ini untuk membuka kembali tiket.'\n        : 'Untuk pertanyaan baru, silakan kirim email baru.')\n      + ' Riwayat lengkap komunikasi terlampir di bagian akhir email ini.';\n    const t = CFG_LABEL_CLOSED + '\\n\\n' + head.join('\\n') + '\\n\\n' + msg;\n    let rows = '';\n    for (const line of head) {\n      const k = line.indexOf(' : ');\n      rows += '<div><b>' + esc(line.slice(0, k)) + '</b>' + esc(line.slice(k)) + '</div>';\n    }\n    const h = '<div style=\"' + LABEL_STYLE + ';color:#188038\">' + esc(CFG_LABEL_CLOSED) + '</div>'\n      + '<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#333;'\n      + 'background:#e6f4ea;border-left:3px solid #188038;padding:10px 14px;margin:0 0 12px\">' + rows\n      + '<div style=\"margin-top:8px\">' + esc(msg) + '</div></div>';\n    return [t, h];\n  }\n\n  // bodyFor(to): [text, html] = '=== Pesan Baru ===' + pesan ini, lalu\n  //   '=== Riwayat Email ===' + pesan sebelumnya (bila ada).\n  function bodyFor(to) {\n    if (!CFG_HISTORY) return [text, html];\n    const nb = blockOf(newMsg);\n    const nbH = role === 'partner' && newSigHtml ? Object.assign({}, nb) : null;   // v2.12: versi HTML + signature HTML\n    if (role === 'partner') {\n      if (newSig) nb.body = nb.body ? nb.body + '\\n\\n' + newSig : newSig;   // signature tab Partners\n    } else {\n      nb.body = newFull;                                     // v1.27: body customer/guest utuh\n    }\n    const hist = historyFor(to);\n    const sep = '\\n\\n' + CFG_HISTORY_SEPARATOR + '\\n\\n';\n    let txt = CFG_LABEL_NEW + '\\n\\n' + blockText(nb);\n    let htm = '<div style=\"' + LABEL_STYLE + '\">' + esc(CFG_LABEL_NEW) + '</div>' + (nbH ? blockHtml(nbH) + newSigHtml : blockHtml(nb));\n    if (closing && !partnerSet.has(to)) {                   // v1.30: pemberitahuan tiket ditutup\n      const cl = closedNotice();\n      txt = cl[0] + '\\n\\n' + txt;\n      htm = cl[1] + htm;\n    }\n    if (hist.length) {\n      txt += '\\n\\n' + CFG_LABEL_HISTORY + '\\n\\n' + hist.map(blockText).join(sep);\n      const sepHtml = '<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;'\n        + 'color:#999;margin:4px 0 16px\">' + esc(CFG_HISTORY_SEPARATOR) + '</div>';\n      htm += '<div style=\"' + LABEL_STYLE + ';border-top:1px solid #e0e0e0;padding-top:14px\">'\n        + esc(CFG_LABEL_HISTORY) + '</div>' + hist.map(blockHtml).join(sepHtml);\n    }\n    return [txt, htm];\n  }\n\n  // Jangan kirim ke yang sudah menerima email asli (To/Cc), ke pengirim sendiri,\n  // dan alamat tidak valid -> hilangkan duplikat.\n  const uniqTargets = [];\n  for (const e2 of targets) {\n    if (uniqTargets.indexOf(e2) !== -1) continue;\n    if (e2 === sender.email || inboundSet.has(e2)) continue;\n    if (!isValidEmail(e2)) continue;\n    uniqTargets.push(e2);\n  }\n  targets = uniqTargets;\n  if (!targets.length && !ccOut.length) return [];\n\n  // ================================ OUTPUT ====================================\n  // SUBJEK KELUAR: setiap BALASAN memakai \"Re: <subjek dasar>\" (satu Re: saja);\n  // email pertama tiket baru tetap memakai subjek apa adanya.\n  // REPLY-TO (FIX v1.9): gateway_email POLOS - tanpa plus-address, sehingga\n  // Gmail tidak lagi menampilkan 'alamat<alamat>' dan balasan selalu terkirim\n  // ke akun gateway. Routing tiket memakai subjek vs tab Threads (+ deteksi\n  // plus-address lama untuk email warisan).\n  const isReply = hasPrefix(subjectRaw) || !isNewThread;\n  const outSubject = isReply ? 'Re: ' + (base || subjectRaw) : subjectRaw;\n\n  const outItems = [];\n  // v1.11 - CC guest TIDAK PERNAH ditempel ke email untuk PARTNER (mencegah\n  // guest melihat alamat asli partner, dan \"Reply All\" partner bocor ke guest).\n  // CC ditempel ke email pertama yang penerimanya BUKAN partner (customer);\n  // bila tidak ada (broadcast customer), guest dapat email TERSENDIRI.\n  let ccIndex = -1;\n  for (let i = 0; i < targets.length; i++) {\n    if (!partnerSet.has(targets[i])) {\n      ccIndex = i;\n      break;\n    }\n  }\n  for (let i = 0; i < targets.length; i++) {\n    const to = targets[i];\n    // Blok info (Ticket Number / Customer / Guest) hanya utk penerima partner\n    // (broadcast customer & forward guest).\n    const forPartner = partnerSet.has(to) && headerText;\n    const bf = bodyFor(to);\n    const outText = forPartner ? headerText + '\\n\\n' + bf[0] : bf[0];\n    const outHtml = forPartner ? headerHtml + bf[1] : bf[1];\n    outItems.push({\n      json: {\n        to: to,\n        cc: i === ccIndex ? ccList : '',\n        senderName: senderName,\n        replyTo: gw,                           // FIX v1.9: alamat gateway POLOS (tanpa +ID)\n        subject: outSubject,\n        text: outText,\n        html: outHtml,\n        attachments: attachments,\n        newThread: false,\n        newGuests: [],\n        saveMessage: false,\n        newMessage: {},\n        updateTicket: false,\n        ticketUpdate: {},\n      },\n    });\n  }\n  if (ccIndex === -1 && ccOut.length && !FROM_FORM) {\n    // Salinan khusus guest: versi tanpa blok info partner, To = guest pertama,\n    // CC = guest lain. Balasan guest kembali ke gateway (Reply-To).\n    outItems.push({\n      json: {\n        to: ccOut[0],\n        cc: ccOut.slice(1).join(','),\n        senderName: senderName,\n        replyTo: gw,\n        subject: outSubject,\n        text: bodyFor(ccOut[0])[0],\n        html: bodyFor(ccOut[0])[1],\n        attachments: attachments,\n        newThread: false,\n        newGuests: [],\n        saveMessage: false,\n        newMessage: {},\n        updateTicket: false,\n        ticketUpdate: {},\n      },\n    });\n  }\n  // v1.32: konfirmasi tiket form -> customer (To) + CC dari form.\n  if (FROM_FORM && outItems.length) {\n    const cn = clean((customer && customer.name) || sender.name || '') || 'Bapak/Ibu';\n    const notice = ['Yth. ' + cn + ',', '', 'Terima kasih, permintaan Anda telah kami terima dan diteruskan ke tim kami.', '',\n      'Ticket Number : ' + ticket, 'Subject : ' + outSubject, ...(FORM_DIV ? ['Partner : ' + FORM_DIV] : []), 'Date : ' + fmtDate(DATE_NOW),\n      ...(binary ? ['Attachment : ' + Object.values(binary).map((b) => b.fileName || 'file').join(', ')] : []), '',\n      'Untuk menambahkan informasi, cukup balas (Reply All) email ini; tiket akan tetap tersambung.'].join('\\n');\n    const bf = bodyFor(sender.email);\n    outItems.push({\n      json: {\n        to: sender.email, cc: ccList, senderName: GW_NAME, replyTo: gw, subject: outSubject,\n        text: notice + '\\n\\n' + bf[0],\n        html: toHtml(notice) + '<br>' + bf[1],\n        attachments: '', newThread: false, newGuests: [], saveMessage: false, newMessage: {},\n        updateTicket: false, ticketUpdate: {},\n      },\n    });\n    setForm(true, 'Tiket ' + ticket + ' berhasil dibuat. Konfirmasi telah dikirim ke ' + sender.email\n      + (ccOut.length ? ' (CC: ' + ccOut.join(', ') + ')' : '') + '.', { ticket: ticket });\n  }\n  if (!outItems.length) return [];\n\n  // Penanda simpan HANYA di item pertama: \"Save Thread\" & \"Pecah Guest\"\n  // memproses sekali per email masuk (v1.11, aman untuk multi-email).\n  const j0 = outItems[0].json;\n  j0.newThread = isNewThread;\n  j0.newGuests = newGuests;\n  j0.saveMessage = CFG_HISTORY && !msgDup && !contentDup;     // -> \"Simpan Pesan?\" -> \"Save Message\"\n  j0.newMessage = newMsg;\n  // v1.30: status tiket -> node 'Update Tiket?' -> 'Update Ticket' (tab Threads)\n  j0.updateTicket = closing || reopen;\n  j0.ticketUpdate = closing\n    ? { ticket_id: ticket, status: 'closed', closed_at: DATE_NOW,\n      closed_by: clean(partner.name || '') + ' <' + lc(partner.email) + '>' }\n    : (reopen ? { ticket_id: ticket, status: 'open', closed_at: '', closed_by: '' } : {});\n  if (isNewThread) {\n    j0.ticket_id = ticket;\n    j0.customer_email = sender.email;\n    j0.customer_name = customer ? String(customer.name || '') : '';\n    j0.thread_subject = base;\n    j0.created_at = DATE_NOW;\n    j0.division = ticketDiv;                               // v2.6\n  }\n  if (binary) {\n    for (const it of outItems) it.binary = binary;   // lampiran diteruskan ke Gmail Send\n  }\n  // v1.30: pemberitahuan tiket ditutup ke SEMUA partner (tanpa riwayat, tanpa nama partner penutup).\n  if (closing && CFG_NOTIFY_PARTNERS_ON_CLOSE) {   // v2.6: hanya team divisi tiket\n    const note = CFG_LABEL_CLOSED + '\\n\\nTicket Number : ' + ticket + '\\nStatus : Closed\\nDate : '\n      + fmtDate(DATE_NOW) + '\\n\\nTiket ini telah ditutup karena permintaan customer sudah dinyatakan selesai. '\n      + 'Tidak perlu balasan lanjutan.';\n    for (const p of teamOf(ticketDiv)) {\n      const pe = lc(p.email);\n      if (!isValidEmail(pe)) continue;\n      const t = headerText + '\\n\\n' + note;\n      outItems.push({\n        json: {\n          to: pe, cc: '', senderName: GW_NAME, replyTo: gw, subject: outSubject,\n          text: t, html: headerHtml + toHtml(note), attachments: '',\n          newThread: false, newGuests: [], saveMessage: false, newMessage: {},\n          updateTicket: false, ticketUpdate: {},\n        },\n      });\n    }\n  }\n  return outItems;\n}\n\n// ================================ MAIN ======================================\n// v1.11: proses SEMUA email dalam poll ini, urut dari yang paling lama.\n// Tiket & guest baru dari email sebelumnya langsung dikenali email berikutnya.\nconst ordered = carriers.slice().sort((a, b) => {\n  const ta = timeKey(a.json.email && a.json.email.date);\n  const tb = timeKey(b.json.email && b.json.email.date);\n  if (ta !== null && tb !== null && ta !== tb) return ta - tb;\n  return (a.json.idx || 0) - (b.json.idx || 0);\n});\n\nconst result = [];\nfor (const c of ordered) {\n  let out;\n  try {\n    out = processOne(c);\n  } catch (err) {\n    // Satu email bermasalah tidak menghentikan email lain dalam poll ini.\n    const mm = (c.json && typeof c.json.email === 'object' && c.json.email) || {};\n    const safe = (fn) => {\n      try { return String(fn() || ''); } catch (e) { return '(tidak terbaca)'; }\n    };\n    out = [];\n    if (c.json && c.json.kind === 'form') setForm(false, 'Terjadi kesalahan saat memproses permintaan. Silakan coba lagi atau hubungi kami.');\n    if (ADMIN) {\n      const body = 'Reason: error saat memproses email: ' + safe(() => (err && err.message) || err)\n        + '\\nFrom: ' + safe(() => parseAddr(mm.from).email)\n        + '\\nSubject: ' + safe(() => mm.subject) + '\\nDate: ' + safe(() => mm.date);\n      out = [{\n        json: {\n          to: ADMIN, cc: '', senderName: GW_NAME, replyTo: gw,\n          subject: '[Gateway Alert] Error memproses email',\n          text: body, html: toHtml(body), attachments: '',\n          newThread: false, newGuests: [], saveMessage: false, newMessage: {},\n          updateTicket: false, ticketUpdate: {},\n        },\n      }];\n    }\n  }\n  for (const o of out) {                                    // v1.30: tipe tetap untuk IF strict\n    if (typeof o.json.updateTicket !== 'boolean') o.json.updateTicket = false;\n    if (typeof o.json.ticketUpdate !== 'object' || o.json.ticketUpdate === null) o.json.ticketUpdate = {};\n  }\n  if (out.length) {\n    const j0 = out[0].json;\n    if (j0.newThread && j0.ticket_id) {\n      threads.push({\n        ticket_id: j0.ticket_id, customer_email: j0.customer_email,\n        customer_name: j0.customer_name, thread_subject: j0.thread_subject,\n        created_at: j0.created_at, division: j0.division || '',\n      });\n    }\n    for (const g of (j0.newGuests || [])) {                // v1.31: baris terakhir = status terbaru\n      guests.push(Object.assign({}, g, { active: g.active !== 'FALSE' }));\n    }\n    if (j0.updateTicket && j0.ticketUpdate.ticket_id) {      // v1.30: status tiket dalam poll yang sama\n      for (const t of threads) if (sameId(t.ticket_id, j0.ticketUpdate.ticket_id)) t.status = j0.ticketUpdate.status;\n    }\n    if (j0.saveMessage && j0.newMessage && j0.newMessage.ticket_id) messages.push(j0.newMessage);\n  }\n  for (const o of out) result.push(o);\n}\n\n// v1.32: eksekusi form -> SELALU minimal 1 item membawa formResponse untuk\n// node 'Respons Form'. Item tanpa penerima (to kosong) disaring 'Kirim Email?'.\nif (FROM_FORM_RUN) {\n  const resp = FORM_RESULT || { ok: false, message: 'Permintaan tidak dapat diproses. Silakan hubungi kami.' };\n  if (result.length) {\n    result[0].json.formResponse = resp;\n  } else {\n    result.push({ json: {\n      to: '', cc: '', senderName: '', replyTo: '', subject: '', text: '', html: '', attachments: '',\n      newThread: false, newGuests: [], saveMessage: false, newMessage: {}, updateTicket: false, ticketUpdate: {},\n      formResponse: resp,\n    } });\n  }\n}\nreturn result;\n"
+      },
+      "id": "76800be9-e761-430a-97f4-3a374a795fd4",
+      "name": "Route & Build Emails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        944,
+        848
+      ],
+      "notesInFlow": true,
+      "notes": "LOGIKA UTAMA (v1.10, Code node JavaScript, mode Run Once for All Items). Input dari node 'Merge Data': item carrier 'gateway-config' (email + tabel Gateway/Customers/Partners dari node 'Data Sheet (JS)'), baris tab Threads, baris tab Guest. Peran pengirim: customer -> broadcast ke semua partner; partner -> balas ke customer (alamat partner disamarkan, signature memuat nama partner); guest -> teruskan ke customer + semua partner. FIX REPLY-TO: replyTo = gateway_email POLOS (tanpa plus-address) sehingga tidak lagi tampil 'alamat<alamat>' / gagal kirim; plus-address LAMA masih dikenali untuk deteksi tiket, routing utama via subjek vs tab Threads. ATURAN CC: alamat tak terdaftar = guest OPSIONAL; alamat tidak valid dibuang SENYAP (bukan error). BLOK INFO utk partner: Ticket Number -> Customer Name -> Customer Company (+ Guest Name). Subjek balasan = 'Re: <subjek dasar>'. 1 item per email keluar. Lihat komentar di kode."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "839f28a6-2260-47c8-82ef-7c77a30a057a",
+              "leftValue": "={{ $json.attachments }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b4f9cc54-0e07-4200-8a5d-b5706be90a08",
+      "name": "Ada Lampiran?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1504,
+        1568
+      ],
+      "notesInFlow": true,
+      "notes": "Cabang: field 'attachments' terisi -> kirim dengan lampiran; kosong -> kirim biasa. Dipisah karena node Gmail error jika daftar lampiran kosong."
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "={{ $json.attachments }}"
+              }
+            ]
+          },
+          "ccList": "={{ $json.cc }}",
+          "senderName": "={{ $json.senderName }}",
+          "replyTo": "={{ $json.replyTo }}"
+        }
+      },
+      "id": "b3a45ee7-dd1c-4c25-9e50-abc2261ce7e3",
+      "name": "Gmail Send (dengan lampiran)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1792,
+        1552
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notesInFlow": true,
+      "webhookId": "1369785d-6e4d-426b-bb56-e7a4541b532c",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "pF9r44YToQWPXjg3",
+          "name": "MailGate 2.0 - customs-tax@altruist-anagata.com"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "KIRIM + LAMPIRAN. Subjek = subjek asli. senderName = nama tampilan; From asli = akun Gmail gateway; Reply-To = gateway+ID@domain; CC = guest tiket (hanya email pertama). Retry 3x; error tidak menghentikan item lain."
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "ccList": "={{ $json.cc }}",
+          "senderName": "={{ $json.senderName }}",
+          "replyTo": "={{ $json.replyTo }}"
+        }
+      },
+      "id": "755e9c2d-3f6f-4143-9160-0161ac537ba6",
+      "name": "Gmail Send",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1792,
+        1744
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notesInFlow": true,
+      "webhookId": "8cf1c6f3-021d-4377-a542-cde980177c9d",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "pF9r44YToQWPXjg3",
+          "name": "MailGate 2.0 - customs-tax@altruist-anagata.com"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "KIRIM BIASA (tanpa lampiran). Sama seperti node sebelahnya tanpa lampiran. Format HTML. Kuota harian Gmail: ~500 (biasa) / ~2.000 (Workspace); CC dihitung per penerima."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "b09772c9-8e4a-44a2-939e-7ad793c5e15f",
+              "leftValue": "={{ $json.newThread }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2f555c01-4345-4680-ba96-1f9f05ed93c8",
+      "name": "Thread Baru?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1232,
+        1024
+      ],
+      "notesInFlow": true,
+      "notes": "Cabang paralel. newThread=true (customer mengirim email baru yang tidak cocok tiket mana pun) -> simpan tiket ke tab Threads."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "0ddc1cb3-d1ec-4a36-90c9-3183ca82a07c",
+              "leftValue": "={{ ($json.newGuests || []).length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c9135b04-1635-4c2a-a37a-f8811f47e64c",
+      "name": "Ada Guest Baru?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1232,
+        848
+      ],
+      "notesInFlow": true,
+      "notes": "Cabang paralel. Lolos jika item membawa 'newGuests' tidak kosong (hanya item pertama yang membawanya)."
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "newGuests",
+        "options": {}
+      },
+      "id": "0eeb68ea-b3d4-4a2a-91ae-e1c92ed346db",
+      "name": "Pecah Guest",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1504,
+        848
+      ],
+      "notesInFlow": true,
+      "notes": "Memecah array 'newGuests' menjadi 1 item per guest agar bisa ditulis sebagai baris terpisah."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO mailgate.threads (ticket_id, customer_email, customer_name, thread_subject, created_at, division)\nVALUES ($1, $2, $3, $4, $5, $6)\nON CONFLICT (ticket_id) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [String($json.ticket_id ?? ''), String($json.customer_email ?? ''), String($json.customer_name ?? ''), String($json.thread_subject ?? ''), String($json.created_at ?? ''), String($json.division ?? '')] }}"
+        }
+      },
+      "id": "aff5ca42-89db-49e8-a886-51e82d680874",
+      "name": "Save Thread",
+      "position": [
+        1504,
+        1024
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "notesInFlow": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "notes": "v2.6: INSERT mailgate.threads (+ division); ticket_id unik (ON CONFLICT DO NOTHING)."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO mailgate.guest (ticket_id, email, name, added_by, added_at, active, last_cc_at, guest_key)\nVALUES ($1, $2, $3, $4, $5, $6, $7, $8)\nON CONFLICT (guest_key) DO UPDATE SET ticket_id = EXCLUDED.ticket_id, email = EXCLUDED.email, name = EXCLUDED.name,\n  added_by = EXCLUDED.added_by, added_at = EXCLUDED.added_at, active = EXCLUDED.active, last_cc_at = EXCLUDED.last_cc_at;",
+        "options": {
+          "queryReplacement": "={{ [String($json.ticket_id ?? ''), String($json.email ?? ''), String($json.name ?? ''), String($json.added_by ?? ''), String($json.added_at ?? ''), String($json.active ?? ''), String($json.last_cc_at ?? ''), String($json.guest_key ?? '')] }}"
+        }
+      },
+      "id": "c775145b-31e7-418a-91b7-a9aaab242554",
+      "name": "Save Guest",
+      "position": [
+        1792,
+        848
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "notesInFlow": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "notes": "v2.0: upsert mailgate.guest (kunci guest_key = TICKET|email), sama dengan Append or Update di sheet."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "d65ce840-5a50-47b2-b6de-faec5a745e9e",
+              "leftValue": "={{ $json.saveMessage }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "de9f062c-98fe-41cc-b564-52b4f79f7366",
+      "name": "Simpan Pesan?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1232,
+        1200
+      ],
+      "notesInFlow": true,
+      "notes": "Cabang paralel. newThread=true (customer mengirim email baru yang tidak cocok tiket mana pun) -> simpan tiket ke tab Threads."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO mailgate.messages (ticket_id, msg_id, role, sender_email, subject, body, created_at, cc)\nVALUES ($1, $2, $3, $4, $5, $6, $7, $8);",
+        "options": {
+          "queryReplacement": "={{ [String(($json.newMessage || {}).ticket_id ?? ''), String(($json.newMessage || {}).msg_id ?? ''), String(($json.newMessage || {}).role ?? ''), String(($json.newMessage || {}).sender_email ?? ''), String(($json.newMessage || {}).subject ?? ''), String(($json.newMessage || {}).body ?? ''), String(($json.newMessage || {}).created_at ?? ''), String(($json.newMessage || {}).cc ?? '')] }}"
+        }
+      },
+      "id": "4bd6b6d0-d9c7-4b2b-a753-6893bd8f0c6d",
+      "name": "Save Message",
+      "position": [
+        1504,
+        1200
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "notesInFlow": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "notes": "v2.0: INSERT riwayat ke mailgate.messages."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dfe6d78b-dc89-436f-b0da-ce2b95ddd412",
+              "name": "db_schema",
+              "value": "mailgate",
+              "type": "string"
+            },
+            {
+              "id": "8f8d71d2-608f-45f5-9de6-dffc4411340f",
+              "name": "data_source",
+              "value": "postgres",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cafffd14-eba8-428d-860e-e9eed352bdc7",
+      "name": "Config DB",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -176,
+        848
+      ],
+      "executeOnce": true,
+      "notesInFlow": true,
+      "notes": "v2.0: data di PostgreSQL schema mailgate (credential \"MailGate Postgres\")."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "e9b024c7-82ef-49e0-9caf-b08d82584494",
+              "leftValue": "={{ $json.updateTicket }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a8e9c9d3-2f3b-454b-8488-9007053daf0e",
+      "name": "Update Tiket?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1232,
+        1392
+      ],
+      "notesInFlow": true,
+      "notes": "Cabang paralel (v1.30). updateTicket=true saat partner menutup tiket (completed/close) atau customer membuka kembali tiket tertutup -> update status di tab Threads."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE mailgate.threads SET status = $2, closed_at = $3, closed_by = $4\nWHERE ticket_id = $1;",
+        "options": {
+          "queryReplacement": "={{ [String(($json.ticketUpdate || {}).ticket_id ?? ''), String(($json.ticketUpdate || {}).status ?? ''), String(($json.ticketUpdate || {}).closed_at ?? ''), String(($json.ticketUpdate || {}).closed_by ?? '')] }}"
+        }
+      },
+      "id": "bf4a7902-f0e8-46bc-a129-d67e6d267fa6",
+      "name": "Update Ticket",
+      "position": [
+        1504,
+        1392
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "notesInFlow": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "notes": "v2.0: UPDATE status / closed_at / closed_by di mailgate.threads (cocokkan ticket_id)."
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mailgate-form-submit",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "29737089-1f06-47b3-a6d1-26d549468c9a",
+      "name": "Webhook Form",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -736,
+        1024
+      ],
+      "webhookId": "f5ec59f1-06b7-4f2a-b9c4-35e391177b87",
+      "notesInFlow": true,
+      "notes": "v1.32: POST /webhook/mailgate-form-submit - kiriman form. Nama node dipakai di kode."
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================================\n//  MAILGATE - FORM OPEN TICKET (validasi isian form website)        v1.39\n// ----------------------------------------------------------------------------\n//  Input : body POST dari halaman form (Webhook Form).\n//  Output: { form: { name, email, company, subject, message, cc[], division, customer_id, error? } }\n//          error terisi bila isian tidak valid / terdeteksi spam; Route lalu\n//          mengembalikan pesan itu ke halaman form tanpa mengirim email.\n//  v1.39: lampiran opsional body.files = [{ name, type, data (base64) }]\n//         maks. 5 file, 5 MB per file, total 10 MB; file program (.exe, .bat,\n//         .js, ...) ditolak. Lampiran menjadi binary attachment_N -> diteruskan\n//         ke partner lewat Gmail Send (sama seperti lampiran email).\n// ============================================================================\nlet body = {};\ntry { body = $('Webhook Form').first().json.body || {}; } catch (e) { body = {}; }\nif (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }\nconst s = (v, max) => String(v === undefined || v === null ? '' : v).replace(/\\r/g, '').trim().slice(0, max);\nconst isEmail = (e) => /^[^\\s@<>(),;:\"\\[\\]]+@[^\\s@<>(),;:\"\\[\\]]+\\.[a-z]{2,}$/i.test(e);\nconst form = {\n  name: s(body.name, 120), email: s(body.email, 200).toLowerCase(), company: s(body.company, 160),\n  subject: s(body.subject, 200), message: s(body.message, 20000), cc: [],\n};\n// v2.8: Customer ID (autentikasi tiket form): huruf/angka . _ -, 2 - 40 karakter, disimpan HURUF BESAR\nform.customer_id = s(body.customer_id, 60).replace(/\\s+/g, '').toUpperCase();\n// v2.7: divisi tujuan (portal / form): nama divisi (maks 60 karakter); kosong = semua team\n{ const dv = String(body.division === null || body.division === undefined ? '' : body.division).replace(/\\s+/g, ' ').trim().slice(0, 60);\n  const k = dv.toLowerCase().replace(/[^a-z0-9]/g, '');\n  form.division = !k ? '' : (k === 'cs' || k === 'customerservice') ? 'Customer Service' : (k === 'ts' || k === 'technicalsupport') ? 'Technical Support' : dv; }\nconst ccRaw = s(body.cc, 2000).split(/[,;\\s]+/).map((x) => x.toLowerCase()).filter((x) => x);\nlet err = '';\nif (s(body.website, 200)) err = 'Permintaan ditolak.';                                // honeypot (diisi bot)\nconst started = Number(body.t || 0);\nif (!err && started && Date.now() - started < 3000) err = 'Permintaan terlalu cepat, silakan coba lagi.';\nif (!err && !isEmail(form.email)) err = 'Alamat email tidak valid.';\nif (!err && form.name.length < 2) err = 'Nama wajib diisi.';\n// v2.13: ID Pelanggan opsional (email customer terdaftar cukup)                          // v2.8\nif (!err && form.customer_id && !/^[A-Z0-9][A-Z0-9._-]{1,39}$/.test(form.customer_id)) err = 'Format ID Pelanggan tidak valid.';\nif (!err && form.subject.length < 3) err = 'Subjek minimal 3 karakter.';\nif (!err && form.message.length < 10) err = 'Pesan minimal 10 karakter.';\nif (!err) {\n  const bad = ccRaw.filter((x) => !isEmail(x));\n  if (bad.length) err = 'Alamat CC tidak valid: ' + bad.join(', ');\n  else if (ccRaw.length > 10) err = 'Maksimal 10 alamat CC.';\n}\nform.cc = [...new Set(ccRaw)].filter((x) => x !== form.email);\n// v1.39: lampiran\nconst MAX_FILES = 5, MAX_FILE = 5 * 1024 * 1024, MAX_TOTAL = 10 * 1024 * 1024;\nconst BLOCKED = /\\.(exe|bat|cmd|com|msi|scr|pif|cpl|vbs|vbe|js|jse|wsf|wsh|ps1|psm1|jar|dll|sh|apk|app|reg|lnk|hta|iso|img)$/i;\nconst binary = {};\nconst fileNames = [];\nlet files = Array.isArray(body.files) ? body.files : [];\nif (!err && files.length > MAX_FILES) err = 'Maksimal ' + MAX_FILES + ' lampiran.';\nlet total = 0;\nif (!err) {\n  for (let i = 0; i < files.length; i++) {\n    const fl = files[i] || {};\n    let name = s(fl.name, 150).replace(/[\\\\/:*?\"<>|\\x00-\\x1f]/g, '_') || ('lampiran-' + (i + 1));\n    const b64 = String(fl.data || '').replace(/^data:[^,]*,/, '').replace(/\\s/g, '');\n    if (!b64 || !/^[A-Za-z0-9+/]+=*$/.test(b64)) { err = 'Lampiran ' + name + ' tidak dapat dibaca.'; break; }\n    const size = Math.floor(b64.length * 3 / 4) - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0);\n    if (BLOCKED.test(name)) { err = 'Jenis file ' + name + ' tidak diizinkan.'; break; }\n    if (size > MAX_FILE) { err = 'Lampiran ' + name + ' melebihi 5 MB.'; break; }\n    total += size;\n    if (total > MAX_TOTAL) { err = 'Total lampiran melebihi 10 MB.'; break; }\n    const mime = /^[\\w.+-]+\\/[\\w.+-]+$/.test(String(fl.type || '')) ? String(fl.type) : 'application/octet-stream';\n    binary['attachment_' + i] = { data: b64, mimeType: mime, fileName: name };\n    fileNames.push(name);\n  }\n}\nform.files = fileNames;\nif (err) form.error = err;\nconst out = { json: { form: form } };\nif (!err && fileNames.length) out.binary = binary;\nreturn [out];\n"
+      },
+      "id": "36108655-89a8-4597-90dc-d44cb6dfb3eb",
+      "name": "Form Open Ticket",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -448,
+        1024
+      ],
+      "notesInFlow": true,
+      "notes": "Validasi isian + anti spam; v1.39: lampiran files[] -> binary attachment_N."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c68205fc-f83c-435f-beec-3e0bf6ba8235",
+              "leftValue": "={{ $json.to }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "32137927-1ae6-4337-8e3b-72e894506baa",
+      "name": "Kirim Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1232,
+        1568
+      ],
+      "notesInFlow": true,
+      "notes": "v1.32: lewati item tanpa penerima (hasil form yang ditolak)."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cda7c018-3e23-4e39-bdfb-b8969454c8bb",
+              "leftValue": "={{ $('Webhook Form').isExecuted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1e378631-cb67-4a85-b712-65d1432cf211",
+      "name": "Dari Form?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1232,
+        1920
+      ],
+      "notesInFlow": true,
+      "notes": "v1.32: hanya eksekusi dari form yang dijawab ke halaman form."
+    },
+    {
+      "parameters": {
+        "jsCode": "// v1.32: ambil hasil untuk halaman form dari output Route (item pertama yang membawa formResponse).\nlet resp = null;\nfor (const it of $input.all()) {\n  if (it.json && it.json.formResponse) { resp = it.json.formResponse; break; }\n}\nif (!resp) resp = { ok: false, message: 'Permintaan tidak dapat diproses. Silakan hubungi kami.' };\nreturn [{ json: { statusCode: resp.ok ? 200 : 422, payload: resp } }];\n"
+      },
+      "id": "fb6058bc-7a00-44e1-b770-3f174c91a8de",
+      "name": "Respons Form",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1504,
+        1920
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.payload }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "31655165-3fe3-4d88-928b-e38d4f6daf96",
+      "name": "Kirim Respons Form",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1792,
+        1920
+      ],
+      "notesInFlow": true,
+      "notes": "Hasil ke halaman form: nomor tiket atau alasan ditolak."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT (SELECT coalesce(json_agg(json_build_object('gateway_email', t.gateway_email, 'gateway_name', t.gateway_name, 'admin_email', t.admin_email) ORDER BY t.id), '[]'::json) FROM mailgate.gateway t) AS gateway, (SELECT coalesce(json_agg(json_build_object('name', t.name, 'email', t.email, 'company', t.company, 'service_start', t.service_start, 'service_end', t.service_end, 'customer_id', coalesce(to_jsonb(t)->>'customer_id', '')) ORDER BY t.id), '[]'::json) FROM mailgate.customers t) AS customers, (SELECT coalesce(json_agg(json_build_object('name', t.name, 'email', t.email, 'company', t.company, 'signature', t.signature, 'division', coalesce(to_jsonb(t)->>'division', '')) ORDER BY t.id), '[]'::json) FROM mailgate.partners t) AS partners, (SELECT coalesce(json_agg(json_build_object('ticket_id', t.ticket_id, 'customer_email', t.customer_email, 'customer_name', t.customer_name, 'thread_subject', t.thread_subject, 'created_at', t.created_at, 'status', t.status, 'closed_at', t.closed_at, 'closed_by', t.closed_by, 'division', coalesce(to_jsonb(t)->>'division', '')) ORDER BY t.id), '[]'::json) FROM mailgate.threads t) AS threads, (CASE WHEN to_regclass('mailgate.departments') IS NULL THEN '[]'::json ELSE convert_from(decode((xpath('/row/j/text()', query_to_xml('SELECT encode(convert_to(coalesce(json_agg(json_build_object(''name'', d.name, ''signature_html'', coalesce(to_jsonb(d)->>''signature_html'', ''''), ''logo_key'', coalesce(to_jsonb(d)->>''logo_key'', ''''), ''is_default'', coalesce(to_jsonb(d)->>''is_default'', '''')) ORDER BY d.id), ''[]''::json)::text, ''UTF8''), ''base64'') AS j FROM mailgate.departments d', false, true, '')))[1]::text, 'base64'), 'UTF8')::json END) AS departments;",
+        "options": {}
+      },
+      "id": "5226425b-a3e3-4455-b631-8460c6c39b69",
+      "name": "Baca Data",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        112,
+        848
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "notesInFlow": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "notes": "v2.8: 1 query = gateway, customers (+customer_id), partners (+divisi), threads (+divisi). | v2.12: + profil Partner (departments: signature HTML & logo)."
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================================\n//  MAILGATE CORE - KANDIDAT TIKET                                    v1.0 (v2.3)\n// ----------------------------------------------------------------------------\n//  Tujuan: Baca Riwayat hanya mengambil guest & messages untuk tiket yang\n//  MUNGKIN dipakai email ini (bukan seluruh tabel). Superset dari aturan\n//  Route & Build Emails: (1) ID tiket yang muncul di email (subjek, isi,\n//  kutipan \"Ticket Number\", plus-address gateway+ID), (2) tiket yang subjeknya\n//  (tanpa Re:/Fwd:) terkandung di email. Lebih banyak kandidat = tetap benar.\n// ============================================================================\nfunction isAlpha(ch) { return /\\p{L}/u.test(ch); }\nfunction isSpace(ch) { return /\\s/.test(ch); }\nfunction baseSubject(s) {\n  const t = String(s || '');\n  let i = 0;\n  const n = t.length;\n  while (i < n && isSpace(t[i])) i++;\n  while (true) {\n    let k = i;\n    while (k < n && isAlpha(t[k])) k++;\n    if (['re', 'fwd', 'fw', 'balas', 'tr'].indexOf(t.slice(i, k).toLowerCase()) !== -1) {\n      let j = k;\n      while (j < n && isSpace(t[j])) j++;\n      if (j < n && t[j] === ':') {\n        j += 1;\n        while (j < n && isSpace(t[j])) j++;\n        i = j;\n        continue;\n      }\n    }\n    break;\n  }\n  let out = '';\n  let space = false;\n  for (const ch of t.slice(i)) {\n    if (isSpace(ch)) {\n      space = true;\n      continue;\n    }\n    if (space && out) out += ' ';\n    space = false;\n    out += ch;\n  }\n  return out.trim();\n}\nconst flat = (s) => String(s || '').toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, '');\nconst strs = [];\nconst walk = (o, d) => { if (o === null || o === undefined || d > 8) return; if (typeof o === 'string') { strs.push(o); return; }\n  if (typeof o !== 'object') return; for (const k of Object.keys(o)) walk(o[k], d + 1); };\nlet items = [];\ntry { items = $('Gateway Inbox (Gmail)').all(); } catch (e) { items = []; }\nif (!items.length) { try { items = $('Form Open Ticket').all(); } catch (e) { items = []; } }\nfor (const it of items) walk(it && it.json, 0);\nconst text = strs.join('\\n').toLowerCase(), all = flat(text);\nlet threads = [];\ntry { const j = $('Baca Data').all()[0].json || {}; threads = typeof j.threads === 'string' ? JSON.parse(j.threads) : (j.threads || []); } catch (e) { threads = []; }\nconst ids = new Set();\nfor (const t of threads) {\n  const id = String(t.ticket_id || '').trim(); if (!id) continue;\n  const lid = id.toLowerCase(), fid = flat(id);\n  if (text.indexOf(lid) !== -1 || (fid && all.indexOf(fid) !== -1)) { ids.add(id.toUpperCase()); continue; }\n  const bs = flat(baseSubject(t.thread_subject));\n  if (!bs || all.indexOf(bs) !== -1) ids.add(id.toUpperCase());\n}\nreturn [{ json: { ids: JSON.stringify(Array.from(ids)), count: ids.size, threads: threads.length } }];\n"
+      },
+      "id": "c2d6c5dd-6ca7-4838-a42e-bfe41d15da96",
+      "name": "Kandidat Tiket",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        848
+      ],
+      "notesInFlow": true,
+      "executeOnce": true,
+      "notes": "v2.3: tiket yang mungkin dipakai email ini (ID di email / subjek sama)."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT (SELECT coalesce(json_agg(json_build_object('ticket_id', t.ticket_id, 'email', t.email, 'name', t.name, 'added_by', t.added_by, 'added_at', t.added_at, 'active', t.active, 'last_cc_at', t.last_cc_at, 'guest_key', t.guest_key) ORDER BY t.id), '[]'::json) FROM mailgate.guest t WHERE upper(btrim(t.ticket_id)) IN (SELECT upper(btrim(x)) FROM json_array_elements_text($1::json) x)) AS guest, (SELECT coalesce(json_agg(json_build_object('ticket_id', t.ticket_id, 'msg_id', t.msg_id, 'role', t.role, 'sender_email', t.sender_email, 'subject', t.subject, 'body', t.body, 'created_at', t.created_at, 'cc', t.cc) ORDER BY t.id), '[]'::json) FROM mailgate.messages t WHERE upper(btrim(t.ticket_id)) IN (SELECT upper(btrim(x)) FROM json_array_elements_text($1::json) x)) AS messages, (SELECT coalesce(json_agg(DISTINCT upper(btrim(g.ticket_id))), '[]'::json) FROM mailgate.guest g WHERE btrim(g.ticket_id) <> '') AS guest_ids;",
+        "options": {
+          "queryReplacement": "={{ [$json.ids] }}"
+        }
+      },
+      "id": "c71446a4-ce7a-4552-9deb-ed7ec7e47aab",
+      "name": "Baca Riwayat",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        672,
+        848
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "notesInFlow": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "notes": "v2.3: guest & messages hanya untuk tiket kandidat (dulu seluruh tabel)."
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "13e8374f-592f-4e0a-9202-ce1189a433da",
+      "name": "Heartbeat (30 menit)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -784,
+        1376
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO mailgate.service_status (service, version, last_seen, info) VALUES ($1, $2, $3, $4) ON CONFLICT (service) DO UPDATE SET version = EXCLUDED.version, last_seen = EXCLUDED.last_seen, info = EXCLUDED.info;",
+        "options": {
+          "queryReplacement": "={{ ['core', $workflow.name, $now.toUTC().toISO(), 'workflow ' + $workflow.id] }}"
+        }
+      },
+      "id": "fd5a676c-3db6-44e1-a948-9896d9f85cff",
+      "name": "Catat Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -496,
+        1376
+      ],
+      "alwaysOutputData": true,
+      "notesInFlow": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "v2.2: versi & waktu aktif terakhir -> mailgate.service_status (core)."
+    },
+    {
+      "parameters": {
+        "events": [
+          "activate",
+          "update",
+          "init"
+        ]
+      },
+      "id": "f4e4d37c-8810-4bef-ab35-d709cc3b4bdc",
+      "name": "Saat Publish / Aktif",
+      "type": "n8n-nodes-base.n8nTrigger",
+      "typeVersion": 1,
+      "position": [
+        -784,
+        1568
+      ],
+      "notesInFlow": true,
+      "notes": "v2.4: catat status saat workflow di-publish/diaktifkan, diubah, atau n8n start."
+    },
+    {
+      "parameters": {
+        "path": "mailgate-logo",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a87b31d3-9bba-438b-b4cc-69e69f358847",
+      "name": "Logo Partner",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -784,
+        1888
+      ],
+      "webhookId": "f6028256-2f10-451d-8af6-1b61b27410a3",
+      "notesInFlow": true,
+      "notes": "v2.12: GET logo Partner (?key=32 hex) untuk signature HTML; publik lewat Worker /logo/<key>."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT coalesce(to_jsonb(d)->>'logo_type', '') AS logo_type, coalesce(to_jsonb(d)->>'logo_data', '') AS logo_data FROM mailgate.departments d WHERE $1 ~ '^[a-f0-9]{32}$' AND coalesce(to_jsonb(d)->>'logo_key', '') = $1 LIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [String(($json.query || {}).key || '').toLowerCase()] }}"
+        }
+      },
+      "id": "f9fed681-9fc5-4bc8-80ff-dd90f1e29b51",
+      "name": "Baca Logo",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -496,
+        1888
+      ],
+      "alwaysOutputData": true,
+      "notesInFlow": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "logo_type + logo_data (base64) dari tabel departments."
+    },
+    {
+      "parameters": {
+        "jsCode": "// v2.12: logo Partner (signature HTML) -> binary gambar. Tidak ditemukan -> GIF transparan 1x1.\nconst r = ($input.first() || {}).json || {};\nconst type = String(r.logo_type || ''), data = String(r.logo_data || '').replace(/\\s+/g, '');\nconst ok = /^image\\/(png|jpeg|gif|webp)$/.test(type) && data.length > 20 && /^[A-Za-z0-9+/]+=*$/.test(data);\nconst GIF = 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';\nconst mt = ok ? type : 'image/gif';\nreturn [{ json: { found: ok }, binary: { data: { data: ok ? data : GIF, mimeType: mt, fileName: 'logo.' + mt.split('/')[1] } } }];\n"
+      },
+      "id": "fae00c75-4efd-4e2a-b26b-8957f7246d32",
+      "name": "Susun Logo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        1888
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "binary",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "public, max-age=86400"
+              },
+              {
+                "name": "X-Content-Type-Options",
+                "value": "nosniff"
+              }
+            ]
+          }
+        }
+      },
+      "id": "3a8673fa-9062-4872-b482-6ae6215eea67",
+      "name": "Kirim Logo",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        64,
+        1888
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gateway Inbox (Gmail)": {
+      "main": [
+        [
+          {
+            "node": "Config DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route & Build Emails": {
+      "main": [
+        [
+          {
+            "node": "Thread Baru?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Ada Guest Baru?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Simpan Pesan?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Update Tiket?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Kirim Email?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Dari Form?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ada Lampiran?": {
+      "main": [
+        [
+          {
+            "node": "Gmail Send (dengan lampiran)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gmail Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Thread Baru?": {
+      "main": [
+        [
+          {
+            "node": "Save Thread",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ada Guest Baru?": {
+      "main": [
+        [
+          {
+            "node": "Pecah Guest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pecah Guest": {
+      "main": [
+        [
+          {
+            "node": "Save Guest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simpan Pesan?": {
+      "main": [
+        [
+          {
+            "node": "Save Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config DB": {
+      "main": [
+        [
+          {
+            "node": "Baca Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Tiket?": {
+      "main": [
+        [
+          {
+            "node": "Update Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Form": {
+      "main": [
+        [
+          {
+            "node": "Form Open Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Form Open Ticket": {
+      "main": [
+        [
+          {
+            "node": "Config DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kirim Email?": {
+      "main": [
+        [
+          {
+            "node": "Ada Lampiran?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dari Form?": {
+      "main": [
+        [
+          {
+            "node": "Respons Form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respons Form": {
+      "main": [
+        [
+          {
+            "node": "Kirim Respons Form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baca Data": {
+      "main": [
+        [
+          {
+            "node": "Kandidat Tiket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kandidat Tiket": {
+      "main": [
+        [
+          {
+            "node": "Baca Riwayat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baca Riwayat": {
+      "main": [
+        [
+          {
+            "node": "Route & Build Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Heartbeat (30 menit)": {
+      "main": [
+        [
+          {
+            "node": "Catat Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Saat Publish / Aktif": {
+      "main": [
+        [
+          {
+            "node": "Catat Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Logo Partner": {
+      "main": [
+        [
+          {
+            "node": "Baca Logo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baca Logo": {
+      "main": [
+        [
+          {
+            "node": "Susun Logo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Susun Logo": {
+      "main": [
+        [
+          {
+            "node": "Kirim Logo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "a01bb5e6-1448-49ca-b740-6f292de07192",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "aa1ae68362ce3e30ee1c69fed3b7348514d429c0c7088519f169a803ccb44cc6"
+  },
+  "nodeGroups": [],
+  "id": "PmgzU4Wk6vpAJSC6",
+  "tags": []
+}

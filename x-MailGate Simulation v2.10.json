@@ -1,0 +1,2388 @@
+{
+  "name": "MailGate Simulation v2.10",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## MAILGATE SIMULATION v2.10 (PostgreSQL)\n**v2.10 (server x):** Cek Data Sheet tidak lagi mewajibkan customer terdaftar / masa layanan aktif (MailGate tanpa filter customer).\n**v2.9 (server x):** default `customer_email` di Config Simulasi = **anagatalaw.website@gmail.com**, sama dengan akun credential Customer yang mengirim email 001/003/005 (sebelumnya masteguhpm@gmail.com).\n**v2.8 (server x):** node MailGate memakai credential **MailGate 2.0 - customs-tax@altruist-anagata.com**; `gateway_email` di Config Simulasi = customs-tax@altruist-anagata.com.\n**v2.7 (server x - Hostinger):** token simulasi baru di `Cek Token` (sama dengan `sim_token` Dashboard v4.36), tidak lagi sama dengan server DikodeWorks.\n**v2.6:** susunan node dirapikan otomatis dari koneksi (tools/layout_v216.py): tiap alur satu blok kiri -> kanan, jalur utama lurus, cabang di bawahnya, catatan di atas bagiannya. Logika tidak berubah.\n**v2.5:** keterangan di tiap node Gmail: **DIKIRIM CUSTOMER / DIKIRIM MAILGATE / DIKIRIM PARTNER** (legenda di bawah).\n**v2.4:** status dicatat saat workflow di-publish/diaktifkan (node `Saat Publish / Aktif`), jadi Detail Platform langsung Online.\n**v2.3:** ronde 3 dengan lampiran: 005 customer -> partner dan 006 partner -> customer membawa file (upload dari Dashboard, kosong = file contoh .txt); 2 cek baru (24 cek).\n**v2.2:** optimasi: tunggu email 30 detik (dulu 60), jeda simpan 10 detik, Baca Threads/Guest/Messages hanya tiket simulasi ini, heartbeat 30 menit, retry 1 detik.\n**v2.1:** heartbeat tiap 5 menit ke `mailgate.service_status` (menu Deployment Dashboard v4.2).\n**v2.0:** data dibaca dari & log ditulis ke **PostgreSQL** (schema `mailgate`): `Baca Partners/Customers/Threads/Guest/Messages` = SELECT, `Log Mulai/Gagal/Progres/Error/Selesai` = upsert berparameter ke `mailgate.simulasi` (kunci run_id; kolom yang tidak dikirim tetap). Grup cek `[Sheet]` -> `[Data]`. Credential: Gmail (customer & partner simulasi) + Postgres `MailGate Postgres`.\n\n## MAILGATE SIMULATION v1.37 (workflow uji TERPISAH, sheet produksi baru)\n**v1.37:** nama file tetap `MailGate Simulation.json` (versi ditulis di nama workflow); sheet gid 1212220040; dijalankan dari menu Simulasi dashboard (khusus admin).\n**v1.36:** posisi proses nyata (step/step_at), status ongoing / completed / failed, 22 cek per langkah, nomor tiket sejak 001; pencatatan ke tabel mailgate.simulasi retry 3x (jeda 5 detik) bila PostgreSQLs membatasi permintaan.\n**Baru di v1.34: bisa dijalankan dari dashboard (menu Simulasi, khusus admin)** lewat `Webhook Simulasi` (POST /webhook/mailgate-simulasi + header x-mailgate-token). Email customer, partner, cc_1, cc_2 dari dashboard menggantikan nilai default di `Config Simulasi`. Setiap run dicatat di tab **Simulasi** (run_id | source | started_by | started_at | finished_at | status | lulus | total | ticket | customer_email | partner_email | cc_1 | cc_2 | detail | step | step_at) dan tampil di dashboard.\n\n**Progres nyata (v1.36):** `Data Progres` -> `Log Progres` mencatat posisi proses (step = 001:customer, 001:gateway, 001:partner, 002:gateway ... close:partner, check:gateway, complete) setiap email terkirim / diterima. status = **ongoing** saat berjalan, **completed** saat selesai (hasil di lulus/total), **failed** bila data tidak siap atau email tidak diterima dalam batas waktu (`Data Log Error`). Nomor tiket dicatat sejak partner menerima 001. Tombol Execute workflow (manual) tetap bisa dipakai.\n\n**Baru di v1.33: akses PostgreSQL MailGate**\n- `Baca Partners` + `Baca Customers` -> **Cek Data Sheet**: menampilkan **daftar partner** (output `daftar_partner`) dan menghentikan simulasi bila data belum siap (partner_email tidak terdaftar, customer tidak terdaftar / masa layanan habis, cc_1/cc_2 terdaftar sebagai partner).\n- **Semua partner di tab Partners ikut dalam simulasi**: menerima email 001/003/005 dan pemberitahuan tutup. `partner_email` (dikodeworks@gmail.com) yang membalas otomatis; partner lain dicek manual di inbox masing-masing.\n- Akhir simulasi: `Baca Threads` / `Baca Guest` / `Baca Messages` -> verifikasi otomatis isi sheet.\n\n**Alur:** Customer kirim **001** (CC cc_1 & cc_2) -> Partner **002** -> Customer **003** (CC hanya cc_2) -> Partner **004** -> Customer **005** -> Partner **006** + kata **completed** -> tiket ditutup -> cek email & sheet -> **Laporan Hasil** (22 cek, dikelompokkan per langkah 001..006, Close, Sheet).\n\n**Persiapan:**\n1. Workflow utama **MailGate Core** AKTIF. `db_schema` di `Config Simulasi` = sheet yang sama dengan node `Config Sheet` workflow utama.\n2. Credential: **PostgreSQLs** (dikodeworks.dev@gmail.com) di node Baca*, **Gmail OAuth2** customer & partner di node Customer / Partner.\n3. Klik **Execute workflow** (~10-15 menit). Hasil di node **Laporan Hasil** (`hasil` = LULUS / GAGAL + detail).\n\nSimulasi hanya MEMBACA sheet; tidak mengubah workflow utama.\n\n### Keterangan node Gmail (v2.5)\n- **DIKIRIM CUSTOMER**: email ditulis akun customer (credential customer) ke gateway MailGate.\n- **DIKIRIM PARTNER**: email ditulis akun partner (credential partner) ke gateway MailGate.\n- **DIKIRIM MAILGATE**: email yang dikirim gateway MailGate (MailGate Core); node `Cari Email ...` membacanya di inbox penerima.\nKeterangan tampil di bawah tiap node Gmail.",
+        "height": 760,
+        "width": 1100
+      },
+      "id": "60226355-e814-4ca1-90dc-689cdc7eb549",
+      "name": "Catatan Simulasi",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -768,
+        -320
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b804993c-55ea-4486-8eda-a11f5cab1bed",
+      "name": "Mulai Simulasi",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -768,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e474bcf7-653b-4aaa-b0e6-a83ba93b3844",
+              "name": "db_schema",
+              "value": "mailgate",
+              "type": "string"
+            },
+            {
+              "id": "666b5962-6bd1-45fd-b5d5-0b7a6fba0b9d",
+              "name": "gateway_email",
+              "value": "customs-tax@altruist-anagata.com",
+              "type": "string"
+            },
+            {
+              "id": "f653d491-12f7-43b0-98e3-5268b14e13f3",
+              "name": "customer_email",
+              "value": "={{ ($('Cek Token').isExecuted && $('Cek Token').first().json.cfg.customer_email) || 'anagatalaw.website@gmail.com' }}",
+              "type": "string"
+            },
+            {
+              "id": "9b7dd148-e91d-4ed4-aa54-a98b6e1d221a",
+              "name": "partner_email",
+              "value": "={{ ($('Cek Token').isExecuted && $('Cek Token').first().json.cfg.partner_email) || 'dikodeworks@gmail.com' }}",
+              "type": "string"
+            },
+            {
+              "id": "7780dc60-136c-45c4-98ef-232cbec67244",
+              "name": "cc_1",
+              "value": "={{ ($('Cek Token').isExecuted && $('Cek Token').first().json.cfg.cc_1) || 'masteguhpm@hotmail.com' }}",
+              "type": "string"
+            },
+            {
+              "id": "65c5e9c9-1349-4200-806e-1eb8b5a7e6a7",
+              "name": "cc_2",
+              "value": "={{ ($('Cek Token').isExecuted && $('Cek Token').first().json.cfg.cc_2) || 'dioprekin@gmail.com' }}",
+              "type": "string"
+            },
+            {
+              "id": "8ab76ffe-0217-4a6b-b524-2f71dc8c32ee",
+              "name": "close_word",
+              "value": "completed",
+              "type": "string"
+            },
+            {
+              "id": "09e58f2f-ddb0-476e-9aaa-34046f097085",
+              "name": "run_id",
+              "value": "={{ ($('Cek Token').isExecuted && $('Cek Token').first().json.cfg.run_id) || ('SIM-' + $now.setZone('Asia/Jakarta').toFormat('yyMMdd-HHmmss')) }}",
+              "type": "string"
+            },
+            {
+              "id": "4ad59cb3-c651-4a94-904e-e48482a47ac8",
+              "name": "source",
+              "value": "={{ $('Cek Token').isExecuted ? 'dashboard' : 'manual' }}",
+              "type": "string"
+            },
+            {
+              "id": "5c3a66c4-3f4e-4d2f-a28e-a4ca8ade65fd",
+              "name": "started_by",
+              "value": "={{ ($('Cek Token').isExecuted && $('Cek Token').first().json.cfg.started_by) || 'n8n (manual)' }}",
+              "type": "string"
+            },
+            {
+              "id": "3976e013-3863-4868-8a92-dc6ba35feeb3",
+              "name": "subject",
+              "value": "={{ 'MailGate TEST ' + $now.setZone('Asia/Jakarta').toFormat('yyMMdd-HHmmss') + ' [' + (($('Cek Token').isExecuted && $('Cek Token').first().json.cfg.run_id) || ('SIM-' + $now.setZone('Asia/Jakarta').toFormat('yyMMdd-HHmmss'))) + ']' }}",
+              "type": "string"
+            },
+            {
+              "id": "fbed7d34-ff88-47bf-a537-e0b891019d82",
+              "name": "max_attempts",
+              "value": 8,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c14c0d77-52e2-4983-bcfb-f5eb53019bb0",
+      "name": "Config Simulasi",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -208,
+        592
+      ],
+      "notesInFlow": true,
+      "notes": "v2.0: data di PostgreSQL schema mailgate (credential \"MailGate Postgres\")."
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mailgate-simulasi",
+        "options": {}
+      },
+      "id": "7f6382fa-f416-4219-940d-4f05842f4e12",
+      "name": "Webhook Simulasi",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -768,
+        592
+      ],
+      "webhookId": "75912279-8e03-4b62-9d8f-9f794e5ae469",
+      "notesInFlow": true,
+      "notes": "Dipanggil dashboard (menu Simulasi). Langsung membalas 202, simulasi berjalan di belakang."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Cek Token: simulasi dimulai dari dashboard MailGate (menu Simulasi).\n// Dashboard mengirim header x-mailgate-token + konfigurasi email simulasi.\nconst TOKEN = 'f96d4342a856c7e7fa0b3f7ebd232d89';\nconst req = $('Webhook Simulasi').first().json;\nconst h = req.headers || {};\nlet b = req.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nif (String(h['x-mailgate-token'] || '') !== TOKEN) throw new Error('Token simulasi tidak valid - permintaan ditolak.');\nconst lc = (s) => String(s || '').trim().toLowerCase();\nconst isEmail = (e) => /^[^\\s@<>,;\"]+@[^\\s@<>,;\"]+\\.[^\\s@<>,;\"]+$/.test(e);\nconst cfg = {};\nfor (const k of ['customer_email', 'partner_email', 'cc_1', 'cc_2']) {\n  if (b[k] !== undefined && b[k] !== '') { if (!isEmail(lc(b[k]))) throw new Error(k + ' tidak valid: ' + b[k]); cfg[k] = lc(b[k]); }\n}\nif (/^SIM-\\d{6,}$/.test(String(b.run_id || ''))) cfg.run_id = String(b.run_id);\ncfg.started_by = String(b.started_by || 'dashboard').slice(0, 60);\n// v2.3: lampiran ronde 3 { name, type, data (base64) }, maks 5 MB per file\nfor (const who of ['customer', 'partner']) {\n  const a = b['attach_' + who];\n  if (!a || typeof a !== 'object' || !a.data) continue;\n  const data = String(a.data).replace(/^data:[^,]*,/, '').replace(/\\s+/g, '');\n  if (!/^[A-Za-z0-9+/]+=*$/.test(data)) throw new Error('Lampiran ' + who + ' tidak valid.');\n  if (data.length * 3 / 4 > 5 * 1024 * 1024) throw new Error('Lampiran ' + who + ' lebih dari 5 MB.');\n  cfg['attach_' + who] = { name: String(a.name || ('lampiran-' + who)).replace(/[^\\w.\\-() ]+/g, '_').slice(0, 100), type: String(a.type || 'application/octet-stream').slice(0, 100), data: data };\n}\nreturn [{ json: { cfg: cfg } }];"
+      },
+      "id": "d7691420-cedd-453e-8e6a-b9eaa67c6679",
+      "name": "Cek Token",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -480,
+        592
+      ],
+      "notesInFlow": true,
+      "notes": "Token + email simulasi dari dashboard."
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Config Simulasi').first().json;\nconst base = { run_id: cfg.run_id, source: cfg.source, started_by: cfg.started_by, customer_email: cfg.customer_email,\n  partner_email: cfg.partner_email, cc_1: cfg.cc_1, cc_2: cfg.cc_2 };\nreturn [{ json: Object.assign(base, { started_at: new Date().toISOString(), finished_at: '', status: 'ongoing', step: '001:customer', step_at: new Date().toISOString(), lulus: '', total: '', ticket: '', detail: '' }) }];"
+      },
+      "id": "3e4ed30d-f901-42bb-a086-daad69267d0a",
+      "name": "Data Log Mulai",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        80,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO mailgate.simulasi (run_id, source, started_by, started_at, finished_at, status, lulus, total, ticket, customer_email, partner_email, cc_1, cc_2, detail, step, step_at)\nVALUES ($1, COALESCE(NULLIF($2, '__KEEP__'), ''), COALESCE(NULLIF($3, '__KEEP__'), ''), COALESCE(NULLIF($4, '__KEEP__'), ''), COALESCE(NULLIF($5, '__KEEP__'), ''), COALESCE(NULLIF($6, '__KEEP__'), ''), COALESCE(NULLIF($7, '__KEEP__'), ''), COALESCE(NULLIF($8, '__KEEP__'), ''), COALESCE(NULLIF($9, '__KEEP__'), ''), COALESCE(NULLIF($10, '__KEEP__'), ''), COALESCE(NULLIF($11, '__KEEP__'), ''), COALESCE(NULLIF($12, '__KEEP__'), ''), COALESCE(NULLIF($13, '__KEEP__'), ''), COALESCE(NULLIF($14, '__KEEP__'), ''), COALESCE(NULLIF($15, '__KEEP__'), ''), COALESCE(NULLIF($16, '__KEEP__'), ''))\nON CONFLICT (run_id) DO UPDATE SET\n  source = CASE WHEN $2 = '__KEEP__' THEN mailgate.simulasi.source ELSE $2 END,\n  started_by = CASE WHEN $3 = '__KEEP__' THEN mailgate.simulasi.started_by ELSE $3 END,\n  started_at = CASE WHEN $4 = '__KEEP__' THEN mailgate.simulasi.started_at ELSE $4 END,\n  finished_at = CASE WHEN $5 = '__KEEP__' THEN mailgate.simulasi.finished_at ELSE $5 END,\n  status = CASE WHEN $6 = '__KEEP__' THEN mailgate.simulasi.status ELSE $6 END,\n  lulus = CASE WHEN $7 = '__KEEP__' THEN mailgate.simulasi.lulus ELSE $7 END,\n  total = CASE WHEN $8 = '__KEEP__' THEN mailgate.simulasi.total ELSE $8 END,\n  ticket = CASE WHEN $9 = '__KEEP__' THEN mailgate.simulasi.ticket ELSE $9 END,\n  customer_email = CASE WHEN $10 = '__KEEP__' THEN mailgate.simulasi.customer_email ELSE $10 END,\n  partner_email = CASE WHEN $11 = '__KEEP__' THEN mailgate.simulasi.partner_email ELSE $11 END,\n  cc_1 = CASE WHEN $12 = '__KEEP__' THEN mailgate.simulasi.cc_1 ELSE $12 END,\n  cc_2 = CASE WHEN $13 = '__KEEP__' THEN mailgate.simulasi.cc_2 ELSE $13 END,\n  detail = CASE WHEN $14 = '__KEEP__' THEN mailgate.simulasi.detail ELSE $14 END,\n  step = CASE WHEN $15 = '__KEEP__' THEN mailgate.simulasi.step ELSE $15 END,\n  step_at = CASE WHEN $16 = '__KEEP__' THEN mailgate.simulasi.step_at ELSE $16 END;",
+        "options": {
+          "queryReplacement": "={{ [String($json.run_id ?? ''), ($json.source === undefined ? '__KEEP__' : String($json.source ?? '')), ($json.started_by === undefined ? '__KEEP__' : String($json.started_by ?? '')), ($json.started_at === undefined ? '__KEEP__' : String($json.started_at ?? '')), ($json.finished_at === undefined ? '__KEEP__' : String($json.finished_at ?? '')), ($json.status === undefined ? '__KEEP__' : String($json.status ?? '')), ($json.lulus === undefined ? '__KEEP__' : String($json.lulus ?? '')), ($json.total === undefined ? '__KEEP__' : String($json.total ?? '')), ($json.ticket === undefined ? '__KEEP__' : String($json.ticket ?? '')), ($json.customer_email === undefined ? '__KEEP__' : String($json.customer_email ?? '')), ($json.partner_email === undefined ? '__KEEP__' : String($json.partner_email ?? '')), ($json.cc_1 === undefined ? '__KEEP__' : String($json.cc_1 ?? '')), ($json.cc_2 === undefined ? '__KEEP__' : String($json.cc_2 ?? '')), ($json.detail === undefined ? '__KEEP__' : String($json.detail ?? '')), ($json.step === undefined ? '__KEEP__' : String($json.step ?? '')), ($json.step_at === undefined ? '__KEEP__' : String($json.step_at ?? ''))] }}"
+        }
+      },
+      "id": "50dbc04b-bff6-4a70-bcbd-b27fa79a4b78",
+      "name": "Log Mulai",
+      "position": [
+        352,
+        592
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "notesInFlow": true,
+      "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "v2.0: upsert run ke mailgate.simulasi (kunci run_id; kolom yang tidak dikirim tidak diubah)."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT name, email, company, signature FROM mailgate.partners ORDER BY id;",
+        "options": {}
+      },
+      "id": "7d850de1-5e14-452f-b574-0e6f47f632db",
+      "name": "Baca Partners",
+      "position": [
+        640,
+        592
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "notesInFlow": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "notes": "v2.0: baca tabel mailgate.partners."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT name, email, company, service_start, service_end FROM mailgate.customers ORDER BY id;",
+        "options": {}
+      },
+      "id": "44803996-9271-492e-b619-c43101d46784",
+      "name": "Baca Customers",
+      "position": [
+        912,
+        592
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "notesInFlow": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "notes": "v2.0: baca tabel mailgate.customers."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Cek Data Sheet: baca tabel partners & customers dari PostgreSQL (MailGate v2.0),\n// tampilkan daftar partner, dan pastikan data siap sebelum email pertama dikirim.\nconst cfg = $('Config Simulasi').first().json;\nconst lc = (s) => String(s || '').trim().toLowerCase();\nconst isEmail = (e) => /^[^\\s@<>,;\"]+@[^\\s@<>,;\"]+\\.[^\\s@<>,;\"]+$/.test(e);\nconst isExample = (e) => e.endsWith('@example.com') || e.endsWith('@yourdomain.com');\nconst rows = (n) => { try { return $(n).all().map((i) => i.json).filter((j) => j && Object.keys(j).length); } catch (e) { return []; } };\nconst valid = (r) => isEmail(lc(r.email)) && !isExample(lc(r.email));\nconst partners = rows('Baca Partners').filter(valid).map((r, i) => ({\n  no: i + 1, name: String(r.name || '').trim(), email: lc(r.email),\n  company: String(r.company || '').trim(), signature: String(r.signature || '').trim() }));\nconst customers = rows('Baca Customers').filter(valid);\n// tanggal masa layanan (YYYY-MM-DD, DD/MM/YYYY, serial Sheets) -> Date | null\nconst day = (v) => {\n  if (v === null || v === undefined || String(v).trim() === '') return null;\n  if (typeof v === 'number' || /^\\d+(\\.\\d+)?$/.test(String(v).trim())) return new Date(Math.round((Number(v) - 25569) * 86400000));\n  let m = /^(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})/.exec(String(v).trim());\n  if (m) return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));\n  m = /^(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{4})/.exec(String(v).trim());\n  if (m) return new Date(Date.UTC(+m[3], +m[2] - 1, +m[1]));\n  const t = Date.parse(String(v)); return isNaN(t) ? null : new Date(t);\n};\nconst errors = [];\nconst list = partners.map((p) => p.email).join(', ') || '(kosong)';\nif (!partners.length) errors.push('Tabel mailgate.partners kosong atau tidak terbaca. Cek credential Postgres (MailGate Postgres).');\nconst actor = partners.find((p) => p.email === lc(cfg.partner_email));\nif (partners.length && !actor) errors.push('partner_email ' + cfg.partner_email + ' tidak ada di tab Partners. Partner terdaftar: ' + list);\n// v2.10: customer tidak perlu terdaftar & masa layanan tidak dicek (MailGate tanpa filter customer)\nif (!isEmail(lc(cfg.customer_email))) errors.push('customer_email ' + cfg.customer_email + ' tidak valid.');\nfor (const k of ['cc_1', 'cc_2', 'customer_email', 'gateway_email']) {\n  if (partners.some((p) => p.email === lc(cfg[k]))) errors.push(k + ' (' + cfg[k] + ') terdaftar sebagai partner. Gunakan alamat lain.');\n}\nif (errors.length) return [{ json: { ok: false, error: 'Database MailGate belum siap untuk simulasi:\\n- ' + errors.join('\\n- ') } }];\nconst others = partners.filter((p) => p !== actor);\nreturn [{ json: {\n  ok: true,\n  partner_count: partners.length,\n  daftar_partner: partners.map((p) => p.no + '. ' + (p.name || '(tanpa nama)') + ' <' + p.email + '>'\n    + (p.company ? ' - ' + p.company : '') + (p === actor ? '  [membalas di simulasi]' : '  [ikut menerima email & pemberitahuan tutup]')),\n  partners: partners, actor: actor, other_partners: others,\n  customer: { name: String(cust.name || ''), email: lc(cust.email), service_start: cust.service_start || '', service_end: cust.service_end || '' },\n} }];"
+      },
+      "id": "4cf05301-7574-46df-a15b-bbec10d8626e",
+      "name": "Cek Data Sheet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        592
+      ],
+      "notesInFlow": true,
+      "notes": "Daftar partner dari sheet + validasi partner/customer/CC."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "663a9401-0222-4082-a18a-6ffd8e6a868e",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e1f98fc7-19c5-420d-a418-5fed335f382b",
+      "name": "Data Siap?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1472,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Config Simulasi').first().json;\nconst base = { run_id: cfg.run_id, source: cfg.source, started_by: cfg.started_by, customer_email: cfg.customer_email,\n  partner_email: cfg.partner_email, cc_1: cfg.cc_1, cc_2: cfg.cc_2 };\nreturn [{ json: Object.assign(base, { finished_at: new Date().toISOString(), status: 'failed', step: 'start', step_at: new Date().toISOString(), lulus: 0, total: 0, detail: ('GAGAL  [Start] ' + String($('Cek Data Sheet').first().json.error || '')).slice(0, 4000) }) }];"
+      },
+      "id": "1c405731-04ae-40ac-b22c-5c6877df62bd",
+      "name": "Data Log Gagal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO mailgate.simulasi (run_id, source, started_by, started_at, finished_at, status, lulus, total, ticket, customer_email, partner_email, cc_1, cc_2, detail, step, step_at)\nVALUES ($1, COALESCE(NULLIF($2, '__KEEP__'), ''), COALESCE(NULLIF($3, '__KEEP__'), ''), COALESCE(NULLIF($4, '__KEEP__'), ''), COALESCE(NULLIF($5, '__KEEP__'), ''), COALESCE(NULLIF($6, '__KEEP__'), ''), COALESCE(NULLIF($7, '__KEEP__'), ''), COALESCE(NULLIF($8, '__KEEP__'), ''), COALESCE(NULLIF($9, '__KEEP__'), ''), COALESCE(NULLIF($10, '__KEEP__'), ''), COALESCE(NULLIF($11, '__KEEP__'), ''), COALESCE(NULLIF($12, '__KEEP__'), ''), COALESCE(NULLIF($13, '__KEEP__'), ''), COALESCE(NULLIF($14, '__KEEP__'), ''), COALESCE(NULLIF($15, '__KEEP__'), ''), COALESCE(NULLIF($16, '__KEEP__'), ''))\nON CONFLICT (run_id) DO UPDATE SET\n  source = CASE WHEN $2 = '__KEEP__' THEN mailgate.simulasi.source ELSE $2 END,\n  started_by = CASE WHEN $3 = '__KEEP__' THEN mailgate.simulasi.started_by ELSE $3 END,\n  started_at = CASE WHEN $4 = '__KEEP__' THEN mailgate.simulasi.started_at ELSE $4 END,\n  finished_at = CASE WHEN $5 = '__KEEP__' THEN mailgate.simulasi.finished_at ELSE $5 END,\n  status = CASE WHEN $6 = '__KEEP__' THEN mailgate.simulasi.status ELSE $6 END,\n  lulus = CASE WHEN $7 = '__KEEP__' THEN mailgate.simulasi.lulus ELSE $7 END,\n  total = CASE WHEN $8 = '__KEEP__' THEN mailgate.simulasi.total ELSE $8 END,\n  ticket = CASE WHEN $9 = '__KEEP__' THEN mailgate.simulasi.ticket ELSE $9 END,\n  customer_email = CASE WHEN $10 = '__KEEP__' THEN mailgate.simulasi.customer_email ELSE $10 END,\n  partner_email = CASE WHEN $11 = '__KEEP__' THEN mailgate.simulasi.partner_email ELSE $11 END,\n  cc_1 = CASE WHEN $12 = '__KEEP__' THEN mailgate.simulasi.cc_1 ELSE $12 END,\n  cc_2 = CASE WHEN $13 = '__KEEP__' THEN mailgate.simulasi.cc_2 ELSE $13 END,\n  detail = CASE WHEN $14 = '__KEEP__' THEN mailgate.simulasi.detail ELSE $14 END,\n  step = CASE WHEN $15 = '__KEEP__' THEN mailgate.simulasi.step ELSE $15 END,\n  step_at = CASE WHEN $16 = '__KEEP__' THEN mailgate.simulasi.step_at ELSE $16 END;",
+        "options": {
+          "queryReplacement": "={{ [String($json.run_id ?? ''), ($json.source === undefined ? '__KEEP__' : String($json.source ?? '')), ($json.started_by === undefined ? '__KEEP__' : String($json.started_by ?? '')), ($json.started_at === undefined ? '__KEEP__' : String($json.started_at ?? '')), ($json.finished_at === undefined ? '__KEEP__' : String($json.finished_at ?? '')), ($json.status === undefined ? '__KEEP__' : String($json.status ?? '')), ($json.lulus === undefined ? '__KEEP__' : String($json.lulus ?? '')), ($json.total === undefined ? '__KEEP__' : String($json.total ?? '')), ($json.ticket === undefined ? '__KEEP__' : String($json.ticket ?? '')), ($json.customer_email === undefined ? '__KEEP__' : String($json.customer_email ?? '')), ($json.partner_email === undefined ? '__KEEP__' : String($json.partner_email ?? '')), ($json.cc_1 === undefined ? '__KEEP__' : String($json.cc_1 ?? '')), ($json.cc_2 === undefined ? '__KEEP__' : String($json.cc_2 ?? '')), ($json.detail === undefined ? '__KEEP__' : String($json.detail ?? '')), ($json.step === undefined ? '__KEEP__' : String($json.step ?? '')), ($json.step_at === undefined ? '__KEEP__' : String($json.step_at ?? ''))] }}"
+        }
+      },
+      "id": "35099d49-f7f9-4134-9ac5-02469c716d85",
+      "name": "Log Gagal",
+      "position": [
+        2032,
+        768
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "notesInFlow": true,
+      "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "v2.0: upsert run ke mailgate.simulasi (kunci run_id; kolom yang tidak dikirim tidak diubah)."
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ $('Cek Data Sheet').first().json.error }}"
+      },
+      "id": "3bd0ccd0-caf3-4b70-9105-d70e34aa300e",
+      "name": "Hentikan Simulasi",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2320,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Config Simulasi').first().json.gateway_email }}",
+        "subject": "={{ $('Config Simulasi').first().json.subject }}",
+        "emailType": "text",
+        "message": "={{ '001 - ' + $('Config Simulasi').first().json.run_id + '\\nCustomer to Partner (ronde 1, CC cc_1 & cc_2)\\n\\nThanks and Warm Regards,\\nTeguh P. Mulyo (He/Him)\\n+62-8111667678\\nManusia Biasa.' }}",
+        "options": {
+          "appendAttribution": false,
+          "ccList": "={{ $('Config Simulasi').first().json.cc_1 + \",\" + $('Config Simulasi').first().json.cc_2 }}"
+        }
+      },
+      "id": "9431ebb1-6c20-489e-862e-6cec968f92da",
+      "name": "Customer Kirim 001 (CC cc_1, cc_2)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1760,
+        592
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "webhookId": "399825a1-9021-43f7-a687-7db0e53720e2",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "FRnpWoKvnDLdTzb5",
+          "name": "Customer - anagatalaw.website@gmail.com"
+        }
+      },
+      "notes": "DIKIRIM CUSTOMER | Customer -> MailGate: tiket baru (email 001) + CC cc_1, cc_2."
+    },
+    {
+      "parameters": {
+        "jsCode": "// v1.35: posisi proses simulasi yang sebenarnya -> tabel mailgate.simulasi (kolom step, step_at).\n// Dipanggil dari beberapa node; langkah ditentukan dari node pemanggil ($prevNode).\nconst STEP = {\n  'Customer Kirim 001 (CC cc_1, cc_2)': '001:gateway', 'Ketemu Partner 001?': '001:partner',\n  'Partner Balas 002': '002:gateway', 'Ketemu Customer 002?': '002:customer',\n  'Customer Balas 003': '003:gateway', 'Ketemu Partner 003?': '003:partner',\n  'Partner Balas 004': '004:gateway', 'Ketemu Customer 004?': '004:customer',\n  'Customer Balas 005': '005:gateway', 'Ketemu Partner 005?': '005:partner',\n  'Partner Balas 006': '006:gateway', 'Ketemu Customer 006?': '006:customer',\n  'Ketemu Partner Tutup?': 'close:partner', 'Tunggu Sheet Tersimpan': 'check:gateway',\n};\nconst cfg = $('Config Simulasi').first().json;\nconst from = ($prevNode && $prevNode.name) || '';\nconst out = { run_id: cfg.run_id, status: 'ongoing', step: STEP[from] || from, step_at: new Date().toISOString() };\n// nomor tiket diambil dari email pertama yang diterima partner (001)\nconst TK = /Ticket\\W{0,3}Number\\W{0,6}([A-Z0-9]{6})\\b/i;\nfor (const n of ['Cek Partner 001', 'Cek Customer 002', 'Cek Partner 003', 'Cek Customer 004', 'Cek Partner 005', 'Cek Customer 006', 'Cek Partner Tutup']) {\n  try {\n    const t = String($(n).first().json.received_text || '').replace(/[\\u00a0\\u200b-\\u200d\\ufeff]/g, ' ');\n    const m = t.match(TK);\n    if (m) { out.ticket = m[1].toUpperCase(); break; }\n  } catch (e) {}\n}\nreturn [{ json: out }];"
+      },
+      "id": "1653d63e-45fd-4057-9557-8ef7def0d2de",
+      "name": "Data Progres",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        11552,
+        768
+      ],
+      "notesInFlow": true,
+      "notes": "Posisi proses saat ini (step) untuk alur di dashboard."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO mailgate.simulasi (run_id, source, started_by, started_at, finished_at, status, lulus, total, ticket, customer_email, partner_email, cc_1, cc_2, detail, step, step_at)\nVALUES ($1, COALESCE(NULLIF($2, '__KEEP__'), ''), COALESCE(NULLIF($3, '__KEEP__'), ''), COALESCE(NULLIF($4, '__KEEP__'), ''), COALESCE(NULLIF($5, '__KEEP__'), ''), COALESCE(NULLIF($6, '__KEEP__'), ''), COALESCE(NULLIF($7, '__KEEP__'), ''), COALESCE(NULLIF($8, '__KEEP__'), ''), COALESCE(NULLIF($9, '__KEEP__'), ''), COALESCE(NULLIF($10, '__KEEP__'), ''), COALESCE(NULLIF($11, '__KEEP__'), ''), COALESCE(NULLIF($12, '__KEEP__'), ''), COALESCE(NULLIF($13, '__KEEP__'), ''), COALESCE(NULLIF($14, '__KEEP__'), ''), COALESCE(NULLIF($15, '__KEEP__'), ''), COALESCE(NULLIF($16, '__KEEP__'), ''))\nON CONFLICT (run_id) DO UPDATE SET\n  source = CASE WHEN $2 = '__KEEP__' THEN mailgate.simulasi.source ELSE $2 END,\n  started_by = CASE WHEN $3 = '__KEEP__' THEN mailgate.simulasi.started_by ELSE $3 END,\n  started_at = CASE WHEN $4 = '__KEEP__' THEN mailgate.simulasi.started_at ELSE $4 END,\n  finished_at = CASE WHEN $5 = '__KEEP__' THEN mailgate.simulasi.finished_at ELSE $5 END,\n  status = CASE WHEN $6 = '__KEEP__' THEN mailgate.simulasi.status ELSE $6 END,\n  lulus = CASE WHEN $7 = '__KEEP__' THEN mailgate.simulasi.lulus ELSE $7 END,\n  total = CASE WHEN $8 = '__KEEP__' THEN mailgate.simulasi.total ELSE $8 END,\n  ticket = CASE WHEN $9 = '__KEEP__' THEN mailgate.simulasi.ticket ELSE $9 END,\n  customer_email = CASE WHEN $10 = '__KEEP__' THEN mailgate.simulasi.customer_email ELSE $10 END,\n  partner_email = CASE WHEN $11 = '__KEEP__' THEN mailgate.simulasi.partner_email ELSE $11 END,\n  cc_1 = CASE WHEN $12 = '__KEEP__' THEN mailgate.simulasi.cc_1 ELSE $12 END,\n  cc_2 = CASE WHEN $13 = '__KEEP__' THEN mailgate.simulasi.cc_2 ELSE $13 END,\n  detail = CASE WHEN $14 = '__KEEP__' THEN mailgate.simulasi.detail ELSE $14 END,\n  step = CASE WHEN $15 = '__KEEP__' THEN mailgate.simulasi.step ELSE $15 END,\n  step_at = CASE WHEN $16 = '__KEEP__' THEN mailgate.simulasi.step_at ELSE $16 END;",
+        "options": {
+          "queryReplacement": "={{ [String($json.run_id ?? ''), ($json.source === undefined ? '__KEEP__' : String($json.source ?? '')), ($json.started_by === undefined ? '__KEEP__' : String($json.started_by ?? '')), ($json.started_at === undefined ? '__KEEP__' : String($json.started_at ?? '')), ($json.finished_at === undefined ? '__KEEP__' : String($json.finished_at ?? '')), ($json.status === undefined ? '__KEEP__' : String($json.status ?? '')), ($json.lulus === undefined ? '__KEEP__' : String($json.lulus ?? '')), ($json.total === undefined ? '__KEEP__' : String($json.total ?? '')), ($json.ticket === undefined ? '__KEEP__' : String($json.ticket ?? '')), ($json.customer_email === undefined ? '__KEEP__' : String($json.customer_email ?? '')), ($json.partner_email === undefined ? '__KEEP__' : String($json.partner_email ?? '')), ($json.cc_1 === undefined ? '__KEEP__' : String($json.cc_1 ?? '')), ($json.cc_2 === undefined ? '__KEEP__' : String($json.cc_2 ?? '')), ($json.detail === undefined ? '__KEEP__' : String($json.detail ?? '')), ($json.step === undefined ? '__KEEP__' : String($json.step ?? '')), ($json.step_at === undefined ? '__KEEP__' : String($json.step_at ?? ''))] }}"
+        }
+      },
+      "id": "b17ea4b1-90a6-45d3-96fc-c5213f9434a1",
+      "name": "Log Progres",
+      "position": [
+        11840,
+        768
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "notesInFlow": true,
+      "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "v2.0: upsert run ke mailgate.simulasi (kunci run_id; kolom yang tidak dikirim tidak diubah)."
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Config Simulasi').first().json;\nconst base = { run_id: cfg.run_id, source: cfg.source, started_by: cfg.started_by, customer_email: cfg.customer_email,\n  partner_email: cfg.partner_email, cc_1: cfg.cc_1, cc_2: cfg.cc_2 };\n// v1.35: langkah gagal (email tidak diterima dalam batas waktu) -> status failed di tabel mailgate.simulasi.\nconst from = ($prevNode && $prevNode.name) || '';\nconst m = /^Cek (Customer|Partner) (\\w+)$/.exec(from);\nconst label = m ? m[2] : '?';\nconst step = !m ? 'unknown' : (label.toLowerCase() === 'tutup' ? 'close:partner' : label + ':' + m[1].toLowerCase());\nconst j = $input.first().json || {};\nconst msg = String((j.error && (j.error.message || j.error)) || j.message || ('Langkah ' + label + ' tidak selesai dalam batas waktu.'));\nreturn [{ json: Object.assign(base, { finished_at: new Date().toISOString(), status: 'failed', step: step, step_at: new Date().toISOString(),\n  lulus: 0, total: 0, detail: ('GAGAL  [' + (label.toLowerCase() === 'tutup' ? 'Close' : label) + '] ' + msg).slice(0, 4000) }) }];"
+      },
+      "id": "5c7a7fb8-9e6c-4538-9c79-f24999716e32",
+      "name": "Data Log Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        10992,
+        944
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO mailgate.simulasi (run_id, source, started_by, started_at, finished_at, status, lulus, total, ticket, customer_email, partner_email, cc_1, cc_2, detail, step, step_at)\nVALUES ($1, COALESCE(NULLIF($2, '__KEEP__'), ''), COALESCE(NULLIF($3, '__KEEP__'), ''), COALESCE(NULLIF($4, '__KEEP__'), ''), COALESCE(NULLIF($5, '__KEEP__'), ''), COALESCE(NULLIF($6, '__KEEP__'), ''), COALESCE(NULLIF($7, '__KEEP__'), ''), COALESCE(NULLIF($8, '__KEEP__'), ''), COALESCE(NULLIF($9, '__KEEP__'), ''), COALESCE(NULLIF($10, '__KEEP__'), ''), COALESCE(NULLIF($11, '__KEEP__'), ''), COALESCE(NULLIF($12, '__KEEP__'), ''), COALESCE(NULLIF($13, '__KEEP__'), ''), COALESCE(NULLIF($14, '__KEEP__'), ''), COALESCE(NULLIF($15, '__KEEP__'), ''), COALESCE(NULLIF($16, '__KEEP__'), ''))\nON CONFLICT (run_id) DO UPDATE SET\n  source = CASE WHEN $2 = '__KEEP__' THEN mailgate.simulasi.source ELSE $2 END,\n  started_by = CASE WHEN $3 = '__KEEP__' THEN mailgate.simulasi.started_by ELSE $3 END,\n  started_at = CASE WHEN $4 = '__KEEP__' THEN mailgate.simulasi.started_at ELSE $4 END,\n  finished_at = CASE WHEN $5 = '__KEEP__' THEN mailgate.simulasi.finished_at ELSE $5 END,\n  status = CASE WHEN $6 = '__KEEP__' THEN mailgate.simulasi.status ELSE $6 END,\n  lulus = CASE WHEN $7 = '__KEEP__' THEN mailgate.simulasi.lulus ELSE $7 END,\n  total = CASE WHEN $8 = '__KEEP__' THEN mailgate.simulasi.total ELSE $8 END,\n  ticket = CASE WHEN $9 = '__KEEP__' THEN mailgate.simulasi.ticket ELSE $9 END,\n  customer_email = CASE WHEN $10 = '__KEEP__' THEN mailgate.simulasi.customer_email ELSE $10 END,\n  partner_email = CASE WHEN $11 = '__KEEP__' THEN mailgate.simulasi.partner_email ELSE $11 END,\n  cc_1 = CASE WHEN $12 = '__KEEP__' THEN mailgate.simulasi.cc_1 ELSE $12 END,\n  cc_2 = CASE WHEN $13 = '__KEEP__' THEN mailgate.simulasi.cc_2 ELSE $13 END,\n  detail = CASE WHEN $14 = '__KEEP__' THEN mailgate.simulasi.detail ELSE $14 END,\n  step = CASE WHEN $15 = '__KEEP__' THEN mailgate.simulasi.step ELSE $15 END,\n  step_at = CASE WHEN $16 = '__KEEP__' THEN mailgate.simulasi.step_at ELSE $16 END;",
+        "options": {
+          "queryReplacement": "={{ [String($json.run_id ?? ''), ($json.source === undefined ? '__KEEP__' : String($json.source ?? '')), ($json.started_by === undefined ? '__KEEP__' : String($json.started_by ?? '')), ($json.started_at === undefined ? '__KEEP__' : String($json.started_at ?? '')), ($json.finished_at === undefined ? '__KEEP__' : String($json.finished_at ?? '')), ($json.status === undefined ? '__KEEP__' : String($json.status ?? '')), ($json.lulus === undefined ? '__KEEP__' : String($json.lulus ?? '')), ($json.total === undefined ? '__KEEP__' : String($json.total ?? '')), ($json.ticket === undefined ? '__KEEP__' : String($json.ticket ?? '')), ($json.customer_email === undefined ? '__KEEP__' : String($json.customer_email ?? '')), ($json.partner_email === undefined ? '__KEEP__' : String($json.partner_email ?? '')), ($json.cc_1 === undefined ? '__KEEP__' : String($json.cc_1 ?? '')), ($json.cc_2 === undefined ? '__KEEP__' : String($json.cc_2 ?? '')), ($json.detail === undefined ? '__KEEP__' : String($json.detail ?? '')), ($json.step === undefined ? '__KEEP__' : String($json.step ?? '')), ($json.step_at === undefined ? '__KEEP__' : String($json.step_at ?? ''))] }}"
+        }
+      },
+      "id": "e5795e20-67dc-486e-9145-2a83cd146421",
+      "name": "Log Error",
+      "position": [
+        11280,
+        944
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "notesInFlow": true,
+      "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "v2.0: upsert run ke mailgate.simulasi (kunci run_id; kolom yang tidak dikirim tidak diubah)."
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ $('Data Log Error').first().json.detail }}"
+      },
+      "id": "8a3e9708-14c8-4e2d-8cd0-67f05700ea84",
+      "name": "Hentikan Simulasi (Langkah Gagal)",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        11552,
+        944
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "id": "897e2b3d-40a6-4f7e-ba72-b1f25d4d6ba3",
+      "name": "Tunggu Partner 001",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2032,
+        592
+      ],
+      "webhookId": "3235b680-029e-452c-8073-69eba3c04329"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 15,
+        "simple": false,
+        "filters": {
+          "q": "={{ \"from:\" + $('Config Simulasi').first().json.gateway_email + \" subject:\\\"\" + $('Config Simulasi').first().json.run_id + \"\\\"\" }}",
+          "readStatus": "both"
+        },
+        "options": {}
+      },
+      "id": "ab75746c-eb85-4046-8983-5931790031f8",
+      "name": "Cari Email Partner 001",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2320,
+        416
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "webhookId": "c5654122-29dd-4a64-b67e-1b93b988878b",
+      "alwaysOutputData": true,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "pF9r44YToQWPXjg3",
+          "name": "MailGate 2.0 - customs-tax@altruist-anagata.com"
+        }
+      },
+      "notes": "DIKIRIM MAILGATE | MailGate -> Partner: email 001 yang diteruskan gateway, dibaca di inbox partner."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Balas 002: tunggu email dari gateway yang memuat teks yang diharapkan, lalu siapkan\n// balasan seperti klien email sungguhan (teks baru + signature + kutipan 'On ... wrote:').\nconst STEP = 'Balas 002';\nconst WHO = 'partner';\nconst EXPECT = '001 - ' + $('Config Simulasi').first().json.run_id;\nconst cfg = $('Config Simulasi').first().json;\nconst attempt = $runIndex + 1;\n// teks email (fallback dari HTML bila bagian teks kosong)\nconst textOf = (j) => {\n  let t = String(j.text || '');\n  if (!t.trim() && j.html) {\n    t = String(j.html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|tr|li)>/gi, '\\n')\n      .replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>')\n      .replace(/&amp;/g, '&');\n  }\n  return t.replace(/\\r/g, '');\n};\nconst addrs = (v) => {\n  if (!v) return [];\n  if (Array.isArray(v.value)) return v.value.map((a) => String(a.address || '').toLowerCase()).filter(Boolean);\n  return String(v.text || v).toLowerCase().match(/[^\\s<>,;\"]+@[^\\s<>,;\"]+/g) || [];\n};\nconst mails = $input.all().map((i) => i.json).filter((j) => j && (j.id || j.subject));\nlet hit = null;\nfor (const j of mails) {                 // Gmail mengurutkan terbaru dulu\n  if (textOf(j).includes(EXPECT)) { hit = j; break; }\n}\nif (!hit) {\n  if (attempt >= Number(cfg.max_attempts || 8)) {\n    throw new Error(STEP + ': email berisi \"' + EXPECT + '\" belum diterima ' + WHO + ' setelah '\n      + attempt + ' kali cek (~' + attempt + ' menit). Cek eksekusi workflow MailGate utama.');\n  }\n  return [{ json: { found: false, attempt: attempt, waiting_for: EXPECT } }];\n}\nconst received = textOf(hit);\nconst receivedCc = addrs(hit.cc);\nconst fromTxt = (hit.from && hit.from.text) ? hit.from.text : cfg.gateway_email;\nconst dateTxt = hit.date ? new Date(hit.date).toUTCString() : '';\nconst quote = received.split('\\n').map((l) => '> ' + l).join('\\n');\nconst body = '002 - ' + cfg.run_id + '\\nPartner to Customer (ronde 1)\\n\\nThanks and Warm Regards,\\nTeguh P. Mulyo (He/Him)\\n+62-851-67777-963\\ndikodeworks.id\\n\\nDikodeWorks.'\n  + '\\n\\nOn ' + dateTxt + ' ' + fromTxt + ' wrote:\\n' + quote;\nreturn [{ json: { found: true, attempt: attempt, message_id: hit.id, body: body,\n  received_text: received, received_cc: receivedCc } }];\n"
+      },
+      "id": "db3710c6-06f0-4718-ae8a-f734ed6c94a1",
+      "name": "Cek Partner 001",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2592,
+        592
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "baaf3f45-f247-46a3-9963-097a91dd7b20",
+              "leftValue": "={{ $json.found }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "09b3b996-e465-42dc-b442-f0ec4d4642e4",
+      "name": "Ketemu Partner 001?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2880,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $json.message_id }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {
+          "appendAttribution": false,
+          "replyToSenderOnly": true
+        }
+      },
+      "id": "984d4e43-131c-4a49-a363-ffb6df2d200b",
+      "name": "Partner Balas 002",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3152,
+        592
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "webhookId": "bf8a006c-4494-4d2a-b8a0-4c2de2bd42e0",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ncDVcGX5Qf5xuk3o",
+          "name": "Partner - dikodeworks@gmail.com"
+        }
+      },
+      "notes": "DIKIRIM PARTNER | Partner -> MailGate: balasan 002 di thread yang sama."
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "id": "ad45a1c0-a643-4758-afb3-442743bf027e",
+      "name": "Tunggu Customer 002",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3440,
+        592
+      ],
+      "webhookId": "81962d23-6a8e-4229-b60f-1b219d711a9a"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 15,
+        "simple": false,
+        "filters": {
+          "q": "={{ \"from:\" + $('Config Simulasi').first().json.gateway_email + \" subject:\\\"\" + $('Config Simulasi').first().json.run_id + \"\\\"\" }}",
+          "readStatus": "both"
+        },
+        "options": {}
+      },
+      "id": "c6ff5d21-490c-44c3-88f6-eb1982ae1616",
+      "name": "Cari Email Customer 002",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3696,
+        400
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "webhookId": "ecfaffc1-a9d6-455d-a4a2-5268738aa809",
+      "alwaysOutputData": true,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "pF9r44YToQWPXjg3",
+          "name": "MailGate 2.0 - customs-tax@altruist-anagata.com"
+        }
+      },
+      "notes": "DIKIRIM MAILGATE | MailGate -> Customer: balasan 002 atas nama gateway, dibaca di inbox customer."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Balas 003: tunggu email dari gateway yang memuat teks yang diharapkan, lalu siapkan\n// balasan seperti klien email sungguhan (teks baru + signature + kutipan 'On ... wrote:').\nconst STEP = 'Balas 003';\nconst WHO = 'customer';\nconst EXPECT = '002 - ' + $('Config Simulasi').first().json.run_id;\nconst cfg = $('Config Simulasi').first().json;\nconst attempt = $runIndex + 1;\n// teks email (fallback dari HTML bila bagian teks kosong)\nconst textOf = (j) => {\n  let t = String(j.text || '');\n  if (!t.trim() && j.html) {\n    t = String(j.html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|tr|li)>/gi, '\\n')\n      .replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>')\n      .replace(/&amp;/g, '&');\n  }\n  return t.replace(/\\r/g, '');\n};\nconst addrs = (v) => {\n  if (!v) return [];\n  if (Array.isArray(v.value)) return v.value.map((a) => String(a.address || '').toLowerCase()).filter(Boolean);\n  return String(v.text || v).toLowerCase().match(/[^\\s<>,;\"]+@[^\\s<>,;\"]+/g) || [];\n};\nconst mails = $input.all().map((i) => i.json).filter((j) => j && (j.id || j.subject));\nlet hit = null;\nfor (const j of mails) {                 // Gmail mengurutkan terbaru dulu\n  if (textOf(j).includes(EXPECT)) { hit = j; break; }\n}\nif (!hit) {\n  if (attempt >= Number(cfg.max_attempts || 8)) {\n    throw new Error(STEP + ': email berisi \"' + EXPECT + '\" belum diterima ' + WHO + ' setelah '\n      + attempt + ' kali cek (~' + attempt + ' menit). Cek eksekusi workflow MailGate utama.');\n  }\n  return [{ json: { found: false, attempt: attempt, waiting_for: EXPECT } }];\n}\nconst received = textOf(hit);\nconst receivedCc = addrs(hit.cc);\nconst fromTxt = (hit.from && hit.from.text) ? hit.from.text : cfg.gateway_email;\nconst dateTxt = hit.date ? new Date(hit.date).toUTCString() : '';\nconst quote = received.split('\\n').map((l) => '> ' + l).join('\\n');\nconst body = '003 - ' + cfg.run_id + '\\nCustomer to Partner (ronde 2, CC hanya cc_2 - cc_1 dihapus)\\n\\nThanks and Warm Regards,\\nTeguh P. Mulyo (He/Him)\\n+62-8111667678\\nManusia Biasa.'\n  + '\\n\\nOn ' + dateTxt + ' ' + fromTxt + ' wrote:\\n' + quote;\nreturn [{ json: { found: true, attempt: attempt, message_id: hit.id, body: body,\n  received_text: received, received_cc: receivedCc } }];\n"
+      },
+      "id": "e28425fa-eed8-4e3a-afa5-3b0df3ed3a5a",
+      "name": "Cek Customer 002",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4000,
+        592
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "02aef28d-c88e-4df7-a221-2aeb9c582cb3",
+              "leftValue": "={{ $json.found }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "75ab4b9d-a314-44dd-b0ee-9212ffc4a973",
+      "name": "Ketemu Customer 002?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4272,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $json.message_id }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {
+          "appendAttribution": false,
+          "ccList": "={{ $('Config Simulasi').first().json.cc_2 }}",
+          "replyToSenderOnly": true
+        }
+      },
+      "id": "72b8529d-4fb7-4ccd-92bc-c06313df1f81",
+      "name": "Customer Balas 003",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        4560,
+        592
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "webhookId": "0ad2e033-f447-4df7-8987-0a6eafc9fd7e",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "FRnpWoKvnDLdTzb5",
+          "name": "Customer - anagatalaw.website@gmail.com"
+        }
+      },
+      "notes": "DIKIRIM CUSTOMER | Customer -> MailGate: balasan 003 di thread yang sama (CC cc_1 dihapus)."
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "id": "3d6ce5df-0c31-4106-994f-c00c61bad53a",
+      "name": "Tunggu Partner 003",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4832,
+        592
+      ],
+      "webhookId": "c8479405-afb8-4cf1-a265-38d47d0e6b8c"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 15,
+        "simple": false,
+        "filters": {
+          "q": "={{ \"from:\" + $('Config Simulasi').first().json.gateway_email + \" subject:\\\"\" + $('Config Simulasi').first().json.run_id + \"\\\"\" }}",
+          "readStatus": "both"
+        },
+        "options": {}
+      },
+      "id": "da1b65eb-027b-410d-9d03-3802a047e5c8",
+      "name": "Cari Email Partner 003",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        5120,
+        352
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "webhookId": "6ef686a8-3e78-48e7-89f4-547e5c805e8f",
+      "alwaysOutputData": true,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "pF9r44YToQWPXjg3",
+          "name": "MailGate 2.0 - customs-tax@altruist-anagata.com"
+        }
+      },
+      "notes": "DIKIRIM MAILGATE | MailGate -> Partner: email 003 yang diteruskan gateway."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Balas 004: tunggu email dari gateway yang memuat teks yang diharapkan, lalu siapkan\n// balasan seperti klien email sungguhan (teks baru + signature + kutipan 'On ... wrote:').\nconst STEP = 'Balas 004';\nconst WHO = 'partner';\nconst EXPECT = '003 - ' + $('Config Simulasi').first().json.run_id;\nconst cfg = $('Config Simulasi').first().json;\nconst attempt = $runIndex + 1;\n// teks email (fallback dari HTML bila bagian teks kosong)\nconst textOf = (j) => {\n  let t = String(j.text || '');\n  if (!t.trim() && j.html) {\n    t = String(j.html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|tr|li)>/gi, '\\n')\n      .replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>')\n      .replace(/&amp;/g, '&');\n  }\n  return t.replace(/\\r/g, '');\n};\nconst addrs = (v) => {\n  if (!v) return [];\n  if (Array.isArray(v.value)) return v.value.map((a) => String(a.address || '').toLowerCase()).filter(Boolean);\n  return String(v.text || v).toLowerCase().match(/[^\\s<>,;\"]+@[^\\s<>,;\"]+/g) || [];\n};\nconst mails = $input.all().map((i) => i.json).filter((j) => j && (j.id || j.subject));\nlet hit = null;\nfor (const j of mails) {                 // Gmail mengurutkan terbaru dulu\n  if (textOf(j).includes(EXPECT)) { hit = j; break; }\n}\nif (!hit) {\n  if (attempt >= Number(cfg.max_attempts || 8)) {\n    throw new Error(STEP + ': email berisi \"' + EXPECT + '\" belum diterima ' + WHO + ' setelah '\n      + attempt + ' kali cek (~' + attempt + ' menit). Cek eksekusi workflow MailGate utama.');\n  }\n  return [{ json: { found: false, attempt: attempt, waiting_for: EXPECT } }];\n}\nconst received = textOf(hit);\nconst receivedCc = addrs(hit.cc);\nconst fromTxt = (hit.from && hit.from.text) ? hit.from.text : cfg.gateway_email;\nconst dateTxt = hit.date ? new Date(hit.date).toUTCString() : '';\nconst quote = received.split('\\n').map((l) => '> ' + l).join('\\n');\nconst body = '004 - ' + cfg.run_id + '\\nPartner to Customer (ronde 2)\\n\\nThanks and Warm Regards,\\nTeguh P. Mulyo (He/Him)\\n+62-851-67777-963\\ndikodeworks.id\\n\\nDikodeWorks.'\n  + '\\n\\nOn ' + dateTxt + ' ' + fromTxt + ' wrote:\\n' + quote;\nreturn [{ json: { found: true, attempt: attempt, message_id: hit.id, body: body,\n  received_text: received, received_cc: receivedCc } }];\n"
+      },
+      "id": "dc2c1be2-d8ef-4e90-8dab-b7a61aa8c7fc",
+      "name": "Cek Partner 003",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5392,
+        592
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "9885814b-1cbf-456e-a3c4-a85cd8941525",
+              "leftValue": "={{ $json.found }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a94efae7-145d-4aef-aad6-6a56fe55dedd",
+      "name": "Ketemu Partner 003?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5680,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $json.message_id }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {
+          "appendAttribution": false,
+          "replyToSenderOnly": true
+        }
+      },
+      "id": "86581247-2410-4b7c-bdda-e27ba16ffc04",
+      "name": "Partner Balas 004",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        5952,
+        592
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "webhookId": "0f8f8449-2837-463a-ade1-52cfc301246c",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ncDVcGX5Qf5xuk3o",
+          "name": "Partner - dikodeworks@gmail.com"
+        }
+      },
+      "notes": "DIKIRIM PARTNER | Partner -> MailGate: balasan 004."
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "id": "5829b6bd-1f25-4a8d-9c89-58a5c0a49898",
+      "name": "Tunggu Customer 004",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        6240,
+        592
+      ],
+      "webhookId": "2e439b3b-2430-434a-976f-6bdf247d423d"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 15,
+        "simple": false,
+        "filters": {
+          "q": "={{ \"from:\" + $('Config Simulasi').first().json.gateway_email + \" subject:\\\"\" + $('Config Simulasi').first().json.run_id + \"\\\"\" }}",
+          "readStatus": "both"
+        },
+        "options": {}
+      },
+      "id": "58557939-d943-4741-bb9a-bbad9f035c9f",
+      "name": "Cari Email Customer 004",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        6512,
+        336
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "webhookId": "8a6534f3-69d8-472c-b1c1-95996f078b15",
+      "alwaysOutputData": true,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "pF9r44YToQWPXjg3",
+          "name": "MailGate 2.0 - customs-tax@altruist-anagata.com"
+        }
+      },
+      "notes": "DIKIRIM MAILGATE | MailGate -> Customer: balasan 004 atas nama gateway."
+    },
+    {
+      "parameters": {
+        "jsCode": "// v2.3: lampiran ronde 3 (upload dari Dashboard; kosong = file contoh .txt)\nconst B64 = (s) => {\n  try { return Buffer.from(String(s), 'utf8').toString('base64'); } catch (e) {}\n  const bytes = unescape(encodeURIComponent(String(s))), A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';\n  let o = '';\n  for (let i = 0; i < bytes.length; i += 3) {\n    const a = bytes.charCodeAt(i), b = bytes.charCodeAt(i + 1), c = bytes.charCodeAt(i + 2), n = (a << 16) | ((b || 0) << 8) | (c || 0);\n    o += A[(n >> 18) & 63] + A[(n >> 12) & 63] + (i + 1 < bytes.length ? A[(n >> 6) & 63] : '=') + (i + 2 < bytes.length ? A[n & 63] : '=');\n  }\n  return o;\n};\nfunction simFile(who) {\n  let a = null;\n  try { if ($('Cek Token').isExecuted) a = (($('Cek Token').first().json || {}).cfg || {})['attach_' + who] || null; } catch (e) { a = null; }\n  if (a && a.data) return { data: String(a.data), mimeType: String(a.type || 'application/octet-stream'), fileName: String(a.name || ('lampiran-' + who)) };\n  const c0 = $('Config Simulasi').first().json;\n  return { data: B64('Lampiran simulasi MailGate\\nRun: ' + c0.run_id + '\\nDikirim oleh: ' + who + '\\n'), mimeType: 'text/plain', fileName: c0.run_id + '-' + who + '.txt' };\n}\n// Balas 005: tunggu email dari gateway yang memuat teks yang diharapkan, lalu siapkan\n// balasan seperti klien email sungguhan (teks baru + signature + kutipan 'On ... wrote:').\nconst STEP = 'Balas 005';\nconst WHO = 'customer';\nconst EXPECT = '004 - ' + $('Config Simulasi').first().json.run_id;\nconst cfg = $('Config Simulasi').first().json;\nconst attempt = $runIndex + 1;\n// teks email (fallback dari HTML bila bagian teks kosong)\nconst textOf = (j) => {\n  let t = String(j.text || '');\n  if (!t.trim() && j.html) {\n    t = String(j.html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|tr|li)>/gi, '\\n')\n      .replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>')\n      .replace(/&amp;/g, '&');\n  }\n  return t.replace(/\\r/g, '');\n};\nconst addrs = (v) => {\n  if (!v) return [];\n  if (Array.isArray(v.value)) return v.value.map((a) => String(a.address || '').toLowerCase()).filter(Boolean);\n  return String(v.text || v).toLowerCase().match(/[^\\s<>,;\"]+@[^\\s<>,;\"]+/g) || [];\n};\nconst mails = $input.all().map((i) => i.json).filter((j) => j && (j.id || j.subject));\nlet hit = null;\nfor (const j of mails) {                 // Gmail mengurutkan terbaru dulu\n  if (textOf(j).includes(EXPECT)) { hit = j; break; }\n}\nif (!hit) {\n  if (attempt >= Number(cfg.max_attempts || 8)) {\n    throw new Error(STEP + ': email berisi \"' + EXPECT + '\" belum diterima ' + WHO + ' setelah '\n      + attempt + ' kali cek (~' + attempt + ' menit). Cek eksekusi workflow MailGate utama.');\n  }\n  return [{ json: { found: false, attempt: attempt, waiting_for: EXPECT } }];\n}\nconst received = textOf(hit);\nconst receivedCc = addrs(hit.cc);\nconst fromTxt = (hit.from && hit.from.text) ? hit.from.text : cfg.gateway_email;\nconst dateTxt = hit.date ? new Date(hit.date).toUTCString() : '';\nconst quote = received.split('\\n').map((l) => '> ' + l).join('\\n');\nconst body = '005 - ' + cfg.run_id + '\\nCustomer to Partner (ronde 3, CC cc_2)\\n\\nThanks and Warm Regards,\\nTeguh P. Mulyo (He/Him)\\n+62-8111667678\\nManusia Biasa.'\n  + '\\n\\nOn ' + dateTxt + ' ' + fromTxt + ' wrote:\\n' + quote;\nconst fileC = simFile('customer');\nreturn [{ json: { found: true, attempt: attempt, message_id: hit.id, body: body,\n  received_text: received, received_cc: receivedCc, attach_name: fileC.fileName }, binary: { attachment: fileC } }];\n"
+      },
+      "id": "95180c68-d05f-425a-ae66-d87be251fcca",
+      "name": "Cek Customer 004",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6800,
+        592
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "69b3a0c4-9592-437d-be75-ba1598b3332c",
+              "leftValue": "={{ $json.found }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "aac2949f-c42c-41f1-99dc-8784e8f14cc9",
+      "name": "Ketemu Customer 004?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        7072,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $json.message_id }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {
+          "appendAttribution": false,
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "attachment"
+              }
+            ]
+          },
+          "ccList": "={{ $('Config Simulasi').first().json.cc_2 }}",
+          "replyToSenderOnly": true
+        }
+      },
+      "id": "5e8606fe-fdbf-4774-bd69-8d676144a24c",
+      "name": "Customer Balas 005",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        7360,
+        592
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "webhookId": "ea56b042-81f8-4c12-82cc-b46a0ade9613",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "FRnpWoKvnDLdTzb5",
+          "name": "Customer - anagatalaw.website@gmail.com"
+        }
+      },
+      "notes": "DIKIRIM CUSTOMER | Customer -> MailGate: balasan 005 + lampiran customer (ronde 3)."
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "id": "bd5b14a2-bc3a-483f-b731-21a736f9d062",
+      "name": "Tunggu Partner 005",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        7632,
+        592
+      ],
+      "webhookId": "aa9534f9-4c1f-474d-801f-bb2d37fe4292"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 15,
+        "simple": false,
+        "filters": {
+          "q": "={{ \"from:\" + $('Config Simulasi').first().json.gateway_email + \" subject:\\\"\" + $('Config Simulasi').first().json.run_id + \"\\\"\" }}",
+          "readStatus": "both"
+        },
+        "options": {
+          "dataPropertyAttachmentsPrefixName": "attachment_",
+          "downloadAttachments": true
+        }
+      },
+      "id": "b193f63d-e732-4bf6-9129-176fc81e5a13",
+      "name": "Cari Email Partner 005",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        7936,
+        384
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "webhookId": "a205b31b-25b3-41f1-963a-213f5faf157b",
+      "alwaysOutputData": true,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "pF9r44YToQWPXjg3",
+          "name": "MailGate 2.0 - customs-tax@altruist-anagata.com"
+        }
+      },
+      "notes": "DIKIRIM MAILGATE | MailGate -> Partner: email 005 + lampiran, diunduh untuk dicek."
+    },
+    {
+      "parameters": {
+        "jsCode": "// v2.3: lampiran ronde 3 (upload dari Dashboard; kosong = file contoh .txt)\nconst B64 = (s) => {\n  try { return Buffer.from(String(s), 'utf8').toString('base64'); } catch (e) {}\n  const bytes = unescape(encodeURIComponent(String(s))), A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';\n  let o = '';\n  for (let i = 0; i < bytes.length; i += 3) {\n    const a = bytes.charCodeAt(i), b = bytes.charCodeAt(i + 1), c = bytes.charCodeAt(i + 2), n = (a << 16) | ((b || 0) << 8) | (c || 0);\n    o += A[(n >> 18) & 63] + A[(n >> 12) & 63] + (i + 1 < bytes.length ? A[(n >> 6) & 63] : '=') + (i + 2 < bytes.length ? A[n & 63] : '=');\n  }\n  return o;\n};\nfunction simFile(who) {\n  let a = null;\n  try { if ($('Cek Token').isExecuted) a = (($('Cek Token').first().json || {}).cfg || {})['attach_' + who] || null; } catch (e) { a = null; }\n  if (a && a.data) return { data: String(a.data), mimeType: String(a.type || 'application/octet-stream'), fileName: String(a.name || ('lampiran-' + who)) };\n  const c0 = $('Config Simulasi').first().json;\n  return { data: B64('Lampiran simulasi MailGate\\nRun: ' + c0.run_id + '\\nDikirim oleh: ' + who + '\\n'), mimeType: 'text/plain', fileName: c0.run_id + '-' + who + '.txt' };\n}\n// Balas 006: tunggu email dari gateway yang memuat teks yang diharapkan, lalu siapkan\n// balasan seperti klien email sungguhan (teks baru + signature + kutipan 'On ... wrote:').\nconst STEP = 'Balas 006';\nconst WHO = 'partner';\nconst EXPECT = '005 - ' + $('Config Simulasi').first().json.run_id;\nconst cfg = $('Config Simulasi').first().json;\nconst attempt = $runIndex + 1;\n// teks email (fallback dari HTML bila bagian teks kosong)\nconst textOf = (j) => {\n  let t = String(j.text || '');\n  if (!t.trim() && j.html) {\n    t = String(j.html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|tr|li)>/gi, '\\n')\n      .replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>')\n      .replace(/&amp;/g, '&');\n  }\n  return t.replace(/\\r/g, '');\n};\nconst addrs = (v) => {\n  if (!v) return [];\n  if (Array.isArray(v.value)) return v.value.map((a) => String(a.address || '').toLowerCase()).filter(Boolean);\n  return String(v.text || v).toLowerCase().match(/[^\\s<>,;\"]+@[^\\s<>,;\"]+/g) || [];\n};\nconst inItems = $input.all();   // v2.3: item lengkap (binary lampiran)\nconst mails = inItems.map((i) => i.json).filter((j) => j && (j.id || j.subject));\nlet hit = null;\nfor (const j of mails) {                 // Gmail mengurutkan terbaru dulu\n  if (textOf(j).includes(EXPECT)) { hit = j; break; }\n}\nif (!hit) {\n  if (attempt >= Number(cfg.max_attempts || 8)) {\n    throw new Error(STEP + ': email berisi \"' + EXPECT + '\" belum diterima ' + WHO + ' setelah '\n      + attempt + ' kali cek (~' + attempt + ' menit). Cek eksekusi workflow MailGate utama.');\n  }\n  return [{ json: { found: false, attempt: attempt, waiting_for: EXPECT } }];\n}\nconst hitItem = inItems.find((i) => i && i.json === hit) || {};\nconst receivedFiles = Object.values(hitItem.binary || {}).map((b) => String((b && b.fileName) || '')).filter(Boolean);   // v2.3\nconst received = textOf(hit);\nconst receivedCc = addrs(hit.cc);\nconst fromTxt = (hit.from && hit.from.text) ? hit.from.text : cfg.gateway_email;\nconst dateTxt = hit.date ? new Date(hit.date).toUTCString() : '';\nconst quote = received.split('\\n').map((l) => '> ' + l).join('\\n');\nconst body = '006 - ' + cfg.run_id + '\\nPartner to Customer (ronde 3) - request ' + cfg.close_word + '.\\n\\nThanks and Warm Regards,\\nTeguh P. Mulyo (He/Him)\\n+62-851-67777-963\\ndikodeworks.id\\n\\nDikodeWorks.'\n  + '\\n\\nOn ' + dateTxt + ' ' + fromTxt + ' wrote:\\n' + quote;\nconst fileP = simFile('partner');\nreturn [{ json: { found: true, attempt: attempt, message_id: hit.id, body: body,\n  received_text: received, received_cc: receivedCc, received_files: receivedFiles, attach_name: fileP.fileName }, binary: { attachment: fileP } }];\n"
+      },
+      "id": "1300ebce-78ff-4a1e-92c2-c0e58eb6fbbf",
+      "name": "Cek Partner 005",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8192,
+        592
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "6befc82e-8398-46d0-b0ad-0aeed4a869e5",
+              "leftValue": "={{ $json.found }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "06acd451-4310-4981-89b3-c2d87d1a86b8",
+      "name": "Ketemu Partner 005?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        8480,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $json.message_id }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {
+          "appendAttribution": false,
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "attachment"
+              }
+            ]
+          },
+          "replyToSenderOnly": true
+        }
+      },
+      "id": "7f635408-f2a5-4354-a858-e74078b55041",
+      "name": "Partner Balas 006",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        8752,
+        592
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "webhookId": "b08bef10-3f48-4d95-9574-c6837cc72fba",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ncDVcGX5Qf5xuk3o",
+          "name": "Partner - dikodeworks@gmail.com"
+        }
+      },
+      "notes": "DIKIRIM PARTNER | Partner -> MailGate: balasan 006 + lampiran partner (ronde 3)."
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "id": "f0b7f8d3-fc75-4670-ac01-78346b78599a",
+      "name": "Tunggu Customer 006",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        9040,
+        592
+      ],
+      "webhookId": "40a9254f-bd27-4d5e-aa7b-ce109c8a9bd6"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 15,
+        "simple": false,
+        "filters": {
+          "q": "={{ \"from:\" + $('Config Simulasi').first().json.gateway_email + \" subject:\\\"\" + $('Config Simulasi').first().json.run_id + \"\\\"\" }}",
+          "readStatus": "both"
+        },
+        "options": {
+          "dataPropertyAttachmentsPrefixName": "attachment_",
+          "downloadAttachments": true
+        }
+      },
+      "id": "4a08e509-8944-4623-938b-3b95534f14a0",
+      "name": "Cari Email Customer 006",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        9328,
+        400
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "webhookId": "3192616a-7530-42db-b28c-5f134d9b0c1c",
+      "alwaysOutputData": true,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "pF9r44YToQWPXjg3",
+          "name": "MailGate 2.0 - customs-tax@altruist-anagata.com"
+        }
+      },
+      "notes": "DIKIRIM MAILGATE | MailGate -> Customer: balasan 006 + lampiran, diunduh untuk dicek."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verifikasi customer 006: tunggu email dari gateway yang memuat teks yang diharapkan, lalu siapkan\n// balasan seperti klien email sungguhan (teks baru + signature + kutipan 'On ... wrote:').\nconst STEP = 'Verifikasi customer 006';\nconst WHO = 'customer';\nconst EXPECT = '006 - ' + $('Config Simulasi').first().json.run_id;\nconst cfg = $('Config Simulasi').first().json;\nconst attempt = $runIndex + 1;\n// teks email (fallback dari HTML bila bagian teks kosong)\nconst textOf = (j) => {\n  let t = String(j.text || '');\n  if (!t.trim() && j.html) {\n    t = String(j.html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|tr|li)>/gi, '\\n')\n      .replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>')\n      .replace(/&amp;/g, '&');\n  }\n  return t.replace(/\\r/g, '');\n};\nconst addrs = (v) => {\n  if (!v) return [];\n  if (Array.isArray(v.value)) return v.value.map((a) => String(a.address || '').toLowerCase()).filter(Boolean);\n  return String(v.text || v).toLowerCase().match(/[^\\s<>,;\"]+@[^\\s<>,;\"]+/g) || [];\n};\nconst inItems = $input.all();   // v2.3: item lengkap (binary lampiran)\nconst mails = inItems.map((i) => i.json).filter((j) => j && (j.id || j.subject));\nlet hit = null;\nfor (const j of mails) {                 // Gmail mengurutkan terbaru dulu\n  if (textOf(j).includes(EXPECT)) { hit = j; break; }\n}\nif (!hit) {\n  if (attempt >= Number(cfg.max_attempts || 8)) {\n    throw new Error(STEP + ': email berisi \"' + EXPECT + '\" belum diterima ' + WHO + ' setelah '\n      + attempt + ' kali cek (~' + attempt + ' menit). Cek eksekusi workflow MailGate utama.');\n  }\n  return [{ json: { found: false, attempt: attempt, waiting_for: EXPECT } }];\n}\nconst hitItem = inItems.find((i) => i && i.json === hit) || {};\nconst receivedFiles = Object.values(hitItem.binary || {}).map((b) => String((b && b.fileName) || '')).filter(Boolean);   // v2.3\nconst received = textOf(hit);\nconst receivedCc = addrs(hit.cc);\nreturn [{ json: { found: true, attempt: attempt, received_text: received, received_cc: receivedCc, received_files: receivedFiles } }];\n"
+      },
+      "id": "0dfc409f-942d-42f0-815c-5ef1ab7e3eda",
+      "name": "Cek Customer 006",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9600,
+        592
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "ff0ca977-eb8e-44b2-92a5-b1d3b246f18d",
+              "leftValue": "={{ $json.found }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "491efd21-23db-4a94-b947-12c1aef23398",
+      "name": "Ketemu Customer 006?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        9872,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "id": "19738489-71e2-4b5a-bbf8-b8db512c6e93",
+      "name": "Tunggu Partner Tutup",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        10160,
+        592
+      ],
+      "webhookId": "2195cc86-9a20-4ee4-ae7b-0d577b61808e"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 15,
+        "simple": false,
+        "filters": {
+          "q": "={{ \"from:\" + $('Config Simulasi').first().json.gateway_email + \" subject:\\\"\" + $('Config Simulasi').first().json.run_id + \"\\\"\" }}",
+          "readStatus": "both"
+        },
+        "options": {}
+      },
+      "id": "8ea8bae9-1c99-4784-9f37-7d4bf436c201",
+      "name": "Cari Email Partner Tutup",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        10448,
+        400
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "webhookId": "a83ddd72-1af1-4c9b-9a7a-1111ba0d76d8",
+      "alwaysOutputData": true,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "pF9r44YToQWPXjg3",
+          "name": "MailGate 2.0 - customs-tax@altruist-anagata.com"
+        }
+      },
+      "notes": "DIKIRIM MAILGATE | MailGate -> Partner: pemberitahuan tiket ditutup."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verifikasi partner Tutup: tunggu email dari gateway yang memuat teks yang diharapkan, lalu siapkan\n// balasan seperti klien email sungguhan (teks baru + signature + kutipan 'On ... wrote:').\nconst STEP = 'Verifikasi partner Tutup';\nconst WHO = 'partner';\nconst EXPECT = 'Status : Closed';\nconst cfg = $('Config Simulasi').first().json;\nconst attempt = $runIndex + 1;\n// teks email (fallback dari HTML bila bagian teks kosong)\nconst textOf = (j) => {\n  let t = String(j.text || '');\n  if (!t.trim() && j.html) {\n    t = String(j.html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|tr|li)>/gi, '\\n')\n      .replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>')\n      .replace(/&amp;/g, '&');\n  }\n  return t.replace(/\\r/g, '');\n};\nconst addrs = (v) => {\n  if (!v) return [];\n  if (Array.isArray(v.value)) return v.value.map((a) => String(a.address || '').toLowerCase()).filter(Boolean);\n  return String(v.text || v).toLowerCase().match(/[^\\s<>,;\"]+@[^\\s<>,;\"]+/g) || [];\n};\nconst mails = $input.all().map((i) => i.json).filter((j) => j && (j.id || j.subject));\nlet hit = null;\nfor (const j of mails) {                 // Gmail mengurutkan terbaru dulu\n  if (textOf(j).includes(EXPECT)) { hit = j; break; }\n}\nif (!hit) {\n  if (attempt >= Number(cfg.max_attempts || 8)) {\n    throw new Error(STEP + ': email berisi \"' + EXPECT + '\" belum diterima ' + WHO + ' setelah '\n      + attempt + ' kali cek (~' + attempt + ' menit). Cek eksekusi workflow MailGate utama.');\n  }\n  return [{ json: { found: false, attempt: attempt, waiting_for: EXPECT } }];\n}\nconst received = textOf(hit);\nconst receivedCc = addrs(hit.cc);\nreturn [{ json: { found: true, attempt: attempt, received_text: received, received_cc: receivedCc } }];\n"
+      },
+      "id": "2bbf85b3-0283-42a5-bb76-79ad9b44a8e3",
+      "name": "Cek Partner Tutup",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        10720,
+        592
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "2520c53f-8a42-46fc-a5aa-3ab1e91516b6",
+              "leftValue": "={{ $json.found }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a0d51e37-7604-4aa9-8410-6b829f7bd834",
+      "name": "Ketemu Partner Tutup?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        10992,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 10
+      },
+      "id": "82b1e26d-26d6-40a4-a474-aaa36d07e6b5",
+      "name": "Tunggu Sheet Tersimpan",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        11280,
+        592
+      ],
+      "webhookId": "61ac13fb-ecc3-495a-b073-f4a74eff73bb"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ticket_id, customer_email, customer_name, thread_subject, created_at, status, closed_at, closed_by FROM mailgate.threads WHERE $1 <> '' AND position($1 in thread_subject) > 0 ORDER BY id;",
+        "options": {
+          "queryReplacement": "={{ [String($('Config Simulasi').first().json.run_id || '')] }}"
+        }
+      },
+      "id": "9446cbc7-95d5-4cd3-8191-22ad254a8fa9",
+      "name": "Baca Threads",
+      "position": [
+        11552,
+        592
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "notesInFlow": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "notes": "v2.2: hanya tiket simulasi ini (subjek berisi run_id)."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ticket_id, email, name, added_by, added_at, active, last_cc_at, guest_key FROM mailgate.guest WHERE upper(btrim(ticket_id)) IN (SELECT upper(btrim(ticket_id)) FROM mailgate.threads WHERE $1 <> '' AND position($1 in thread_subject) > 0) ORDER BY id;",
+        "options": {
+          "queryReplacement": "={{ [String($('Config Simulasi').first().json.run_id || '')] }}"
+        }
+      },
+      "id": "f78ea480-e458-477c-b2a1-aee66213ef10",
+      "name": "Baca Guest",
+      "position": [
+        11840,
+        592
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "notesInFlow": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "notes": "v2.2: hanya baris tiket simulasi ini (subjek tiket berisi run_id)."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ticket_id, msg_id, role, sender_email, subject, body, created_at, cc FROM mailgate.messages WHERE upper(btrim(ticket_id)) IN (SELECT upper(btrim(ticket_id)) FROM mailgate.threads WHERE $1 <> '' AND position($1 in thread_subject) > 0) ORDER BY id;",
+        "options": {
+          "queryReplacement": "={{ [String($('Config Simulasi').first().json.run_id || '')] }}"
+        }
+      },
+      "id": "0ad4b56d-0bd5-4bcd-a9ce-494a13a1058e",
+      "name": "Baca Messages",
+      "position": [
+        12112,
+        592
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "notesInFlow": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "notes": "v2.2: hanya baris tiket simulasi ini (subjek tiket berisi run_id)."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Laporan hasil simulasi MailGate v2.0 (email + PostgreSQL), 22 cek berurutan per langkah.\nconst cfg = $('Config Simulasi').first().json;\nconst sheet = $('Cek Data Sheet').first().json;\nconst rowsOf = (n) => { try { return $(n).all().map((i) => i.json).filter((x) => x && Object.keys(x).length); } catch (e) { return []; } };\nconst run = cfg.run_id;\nconst j = (n) => $(n).first().json;\nconst c002 = j('Cek Customer 002'), c004 = j('Cek Customer 004'), c006 = j('Cek Customer 006');\nconst p005 = j('Cek Partner 005').received_text || '', pTutup = j('Cek Partner Tutup').received_text || '';\nconst cust = c006.received_text || '';\nconst lc = (s) => String(s || '').toLowerCase();\nconst cc1 = lc(cfg.cc_1), cc2 = lc(cfg.cc_2);\nconst hist = cust.slice(Math.max(0, cust.indexOf('=== Riwayat Email ===')));\nconst order = (t, nums) => {\n  let pos = -1;\n  for (const n of nums) {\n    const k = t.indexOf(n + ' - ' + run);\n    if (k === -1 || k < pos) return false;\n    pos = k;\n  }\n  return true;\n};\nconst count = (t, s) => t.split(s).length - 1;\nconst ccLine = (t) => (t.split('\\n').find((l) => l.startsWith('Customer CC :')) || '').toLowerCase();\nconst tkOf = (t) => ((String(t || '').replace(/[\\u00a0\\u200b-\\u200d\\ufeff]/g, ' ').match(/Ticket\\W{0,3}Number\\W{0,6}([A-Z0-9]{6})\\b/i) || [])[1] || '').toUpperCase();\nconst p001 = j('Cek Partner 001').received_text || '', p003 = j('Cek Partner 003').received_text || '';\n// nomor tiket: dari email partner 001 / 005; cadangan dari tab Threads (subjek berisi run_id + customer simulasi)\nconst thrRun = rowsOf('Baca Threads').filter((r) => String(r.thread_subject || '').indexOf(run) !== -1 && lc(r.customer_email) === lc(cfg.customer_email)).pop() || {};\nconst ticket = tkOf(p001) || tkOf(p005) || tkOf(cust) || String(thrRun.ticket_id || '').trim().toUpperCase();\nconst tks = [tkOf(p001), tkOf(p003), tkOf(p005)];\nconst sameT = (r) => String(r.ticket_id || '').trim().toUpperCase() === ticket.toUpperCase();\nconst actor = sheet.actor || {};\n// tab Threads\nconst thr = rowsOf('Baca Threads').filter(sameT).pop() || {};\n// tab Guest: baris terakhir per email menang (sama seperti MailGate)\nconst gst = {};\nfor (const g of rowsOf('Baca Guest').filter(sameT)) gst[lc(g.email)] = String(g.active).toUpperCase() !== 'FALSE';\n// tab Messages: urutan baris = urutan diproses gateway\nconst msgs = rowsOf('Baca Messages').filter(sameT);\nconst msgNums = msgs.map((m) => (String(m.body || '').match(/(\\d{3}) - SIM-/) || [])[1] || '?');\nconst roles = msgs.map((m) => lc(m.role));\n// urut sesuai langkah workflow: [langkah, cek, hasil]\n// v2.3 lampiran ronde 3\nconst attC = String(j('Cek Customer 004').attach_name || ''), attP = String(j('Cek Partner 005').attach_name || '');\nconst filesP = j('Cek Partner 005').received_files || [], filesC = c006.received_files || [];\nconst checks = [\n  ['001', 'Partner menerima 001 dengan Ticket Number (' + (ticket || '-') + ')', !!ticket],\n  ['002', 'Ronde 1: balasan partner ke customer membawa CC cc_1 & cc_2', c002.received_cc.includes(cc1) && c002.received_cc.includes(cc2)],\n  ['004', 'Ronde 2: cc_1 dihapus customer -> balasan partner hanya CC cc_2', c004.received_cc.includes(cc2) && !c004.received_cc.includes(cc1)],\n  ['005', 'Partner: Ticket Number sama di email 001, 003, 005 (' + tks.map((x) => x || '-').join(' / ') + ')', !!ticket && tks.every((x) => x === ticket)],\n  ['005', 'Partner: blok info \"Customer CC\" = CC terakhir (cc_2 saja)', ccLine(p005).includes(cc2) && !ccLine(p005).includes(cc1)],\n  ['005', 'Partner: pesan 005 di \"=== Pesan Baru ===\", riwayat 001..004 berurutan', p005.indexOf('005 - ' + run) > p005.indexOf('=== Pesan Baru ===') && p005.indexOf('005 - ' + run) < p005.indexOf('=== Riwayat Email ===') && order(p005.slice(p005.indexOf('=== Riwayat Email ===')), ['001', '002', '003', '004'])],\n  ['005', 'Ronde 3: lampiran customer (' + (attC || '-') + ') diteruskan ke partner', !!attC && filesP.indexOf(attC) !== -1],\n  ['006', 'Ronde 3: balasan partner (tiket ditutup) CC cc_2', c006.received_cc.includes(cc2) && !c006.received_cc.includes(cc1)],\n  ['006', 'Ronde 3: lampiran partner (' + (attP || '-') + ') diteruskan ke customer', !!attP && filesC.indexOf(attP) !== -1],\n  ['006', 'Customer: email penutupan diawali \"=== Ticket Ditutup ===\" + Status : Closed + Ticket Number ' + (ticket || '-'), cust.trim().startsWith('=== Ticket Ditutup ===') && cust.includes('Status : Closed') && !!ticket && tkOf(cust) === ticket],\n  ['006', 'Customer: pesan penutup partner (006) di \"=== Pesan Baru ===\"', cust.indexOf('=== Pesan Baru ===') > -1 && cust.indexOf('006 - ' + run) > cust.indexOf('=== Pesan Baru ===') && cust.indexOf('006 - ' + run) < cust.indexOf('=== Riwayat Email ===')],\n  ['006', 'Customer: riwayat 001..005 lengkap & berurutan di akhir email', order(hist, ['001', '002', '003', '004', '005'])],\n  ['006', 'Customer: tiap pesan muncul sekali', ['001', '002', '003', '004', '005', '006'].every((n) => count(cust, n + ' - ' + run) === 1)],\n  ['006', 'Customer: alamat asli partner TIDAK tampil', !lc(cust).includes(lc(cfg.partner_email))],\n  ['006', 'Customer: nomor/signature asli partner TIDAK tampil', !cust.includes('67777')],\n  ['006', 'Customer: tidak ada kutipan klien (\"wrote:\")', !cust.includes('wrote:')],\n  ['006', 'Customer: alamat asli SEMUA partner di tab Partners tidak tampil (' + sheet.partner_count + ' partner)', (sheet.partners || []).every((p) => !lc(cust).includes(p.email))],\n  ['006', 'Customer: riwayat memakai nama partner dari tab Partners (\"Partner Name : ' + (actor.name || '-') + '\")', !actor.name || cust.includes('Partner Name : ' + actor.name)],\n  ['Close', 'Partner: menerima pemberitahuan tiket ' + (ticket || '-') + ' ditutup', pTutup.includes('=== Ticket Ditutup ===') && pTutup.includes('Status : Closed') && (!ticket || tkOf(pTutup) === '' || tkOf(pTutup) === ticket)],\n  ['Data', 'Threads: tiket ' + (ticket || '-') + ' tercatat untuk customer simulasi', !!thr.ticket_id && lc(thr.customer_email) === lc(cfg.customer_email)],\n  ['Data', 'Threads: status closed, closed_by = partner simulasi', lc(thr.status) === 'closed' && lc(thr.closed_by).includes(lc(actor.email))],\n  ['Data', 'Guest: cc_1 active FALSE, cc_2 active TRUE (CC terakhir)', gst[cc1] === false && gst[cc2] === true],\n  ['Data', 'Messages: 6 pesan 001..006 tersimpan berurutan', msgNums.join(',') === '001,002,003,004,005,006'],\n  ['Data', 'Messages: peran customer/partner bergantian & pengirim partner = ' + (actor.email || '-'),\n    roles.join(',') === 'customer,partner,customer,partner,customer,partner'\n    && msgs.filter((m) => lc(m.role) === 'partner').every((m) => lc(m.sender_email) === lc(actor.email))],\n];\nconst failed = checks.filter((c) => !c[2]).map((c) => c[1]);\nreturn [{ json: {\n  hasil: failed.length ? 'GAGAL' : 'LULUS',\n  run_id: run, subject: cfg.subject, ticket_number: ticket,\n  lulus: checks.length - failed.length, total: checks.length,\n  detail: checks.map((c) => (c[2] ? 'OK     ' : 'GAGAL  ') + '[' + c[0] + '] ' + c[1]),\n  daftar_partner: sheet.daftar_partner,\n  partner_lain_cek_manual: (sheet.other_partners || []).length\n    ? 'Partner lain (' + sheet.other_partners.map((p) => p.email).join(', ') + ') seharusnya menerima email 001/003/005 + pemberitahuan tutup tiket ' + ticket + '. Cek inbox mereka (simulasi tidak punya akses Gmail-nya).'\n    : 'Hanya 1 partner terdaftar.',\n  sheet_threads: thr, sheet_messages: msgs.length,\n  email_terakhir_customer: cust,\n} }];"
+      },
+      "id": "00edead5-3f77-4474-80cf-0d872ca3d8d6",
+      "name": "Laporan Hasil",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        12400,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Config Simulasi').first().json;\nconst base = { run_id: cfg.run_id, source: cfg.source, started_by: cfg.started_by, customer_email: cfg.customer_email,\n  partner_email: cfg.partner_email, cc_1: cfg.cc_1, cc_2: cfg.cc_2 };\nconst r = $('Laporan Hasil').first().json;\nreturn [{ json: Object.assign(base, { finished_at: new Date().toISOString(), status: 'completed', step: 'complete', step_at: new Date().toISOString(), lulus: r.lulus, total: r.total,\n  detail: (r.detail || []).join('\\n').slice(0, 4000) }, r.ticket_number ? { ticket: r.ticket_number } : {}) }];"
+      },
+      "id": "e7b730b4-5c0d-4f71-bac3-6b85c0aca3b6",
+      "name": "Data Log Selesai",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        12672,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO mailgate.simulasi (run_id, source, started_by, started_at, finished_at, status, lulus, total, ticket, customer_email, partner_email, cc_1, cc_2, detail, step, step_at)\nVALUES ($1, COALESCE(NULLIF($2, '__KEEP__'), ''), COALESCE(NULLIF($3, '__KEEP__'), ''), COALESCE(NULLIF($4, '__KEEP__'), ''), COALESCE(NULLIF($5, '__KEEP__'), ''), COALESCE(NULLIF($6, '__KEEP__'), ''), COALESCE(NULLIF($7, '__KEEP__'), ''), COALESCE(NULLIF($8, '__KEEP__'), ''), COALESCE(NULLIF($9, '__KEEP__'), ''), COALESCE(NULLIF($10, '__KEEP__'), ''), COALESCE(NULLIF($11, '__KEEP__'), ''), COALESCE(NULLIF($12, '__KEEP__'), ''), COALESCE(NULLIF($13, '__KEEP__'), ''), COALESCE(NULLIF($14, '__KEEP__'), ''), COALESCE(NULLIF($15, '__KEEP__'), ''), COALESCE(NULLIF($16, '__KEEP__'), ''))\nON CONFLICT (run_id) DO UPDATE SET\n  source = CASE WHEN $2 = '__KEEP__' THEN mailgate.simulasi.source ELSE $2 END,\n  started_by = CASE WHEN $3 = '__KEEP__' THEN mailgate.simulasi.started_by ELSE $3 END,\n  started_at = CASE WHEN $4 = '__KEEP__' THEN mailgate.simulasi.started_at ELSE $4 END,\n  finished_at = CASE WHEN $5 = '__KEEP__' THEN mailgate.simulasi.finished_at ELSE $5 END,\n  status = CASE WHEN $6 = '__KEEP__' THEN mailgate.simulasi.status ELSE $6 END,\n  lulus = CASE WHEN $7 = '__KEEP__' THEN mailgate.simulasi.lulus ELSE $7 END,\n  total = CASE WHEN $8 = '__KEEP__' THEN mailgate.simulasi.total ELSE $8 END,\n  ticket = CASE WHEN $9 = '__KEEP__' THEN mailgate.simulasi.ticket ELSE $9 END,\n  customer_email = CASE WHEN $10 = '__KEEP__' THEN mailgate.simulasi.customer_email ELSE $10 END,\n  partner_email = CASE WHEN $11 = '__KEEP__' THEN mailgate.simulasi.partner_email ELSE $11 END,\n  cc_1 = CASE WHEN $12 = '__KEEP__' THEN mailgate.simulasi.cc_1 ELSE $12 END,\n  cc_2 = CASE WHEN $13 = '__KEEP__' THEN mailgate.simulasi.cc_2 ELSE $13 END,\n  detail = CASE WHEN $14 = '__KEEP__' THEN mailgate.simulasi.detail ELSE $14 END,\n  step = CASE WHEN $15 = '__KEEP__' THEN mailgate.simulasi.step ELSE $15 END,\n  step_at = CASE WHEN $16 = '__KEEP__' THEN mailgate.simulasi.step_at ELSE $16 END;",
+        "options": {
+          "queryReplacement": "={{ [String($json.run_id ?? ''), ($json.source === undefined ? '__KEEP__' : String($json.source ?? '')), ($json.started_by === undefined ? '__KEEP__' : String($json.started_by ?? '')), ($json.started_at === undefined ? '__KEEP__' : String($json.started_at ?? '')), ($json.finished_at === undefined ? '__KEEP__' : String($json.finished_at ?? '')), ($json.status === undefined ? '__KEEP__' : String($json.status ?? '')), ($json.lulus === undefined ? '__KEEP__' : String($json.lulus ?? '')), ($json.total === undefined ? '__KEEP__' : String($json.total ?? '')), ($json.ticket === undefined ? '__KEEP__' : String($json.ticket ?? '')), ($json.customer_email === undefined ? '__KEEP__' : String($json.customer_email ?? '')), ($json.partner_email === undefined ? '__KEEP__' : String($json.partner_email ?? '')), ($json.cc_1 === undefined ? '__KEEP__' : String($json.cc_1 ?? '')), ($json.cc_2 === undefined ? '__KEEP__' : String($json.cc_2 ?? '')), ($json.detail === undefined ? '__KEEP__' : String($json.detail ?? '')), ($json.step === undefined ? '__KEEP__' : String($json.step ?? '')), ($json.step_at === undefined ? '__KEEP__' : String($json.step_at ?? ''))] }}"
+        }
+      },
+      "id": "4a4305b6-a51b-4de7-8bce-98a7624f8fc8",
+      "name": "Log Selesai",
+      "position": [
+        12960,
+        592
+      ],
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "notesInFlow": true,
+      "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "v2.0: upsert run ke mailgate.simulasi (kunci run_id; kolom yang tidak dikirim tidak diubah)."
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "d737f94d-eb4c-44c4-a2c2-6ae4e9d53999",
+      "name": "Heartbeat (30 menit)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -768,
+        1440
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO mailgate.service_status (service, version, last_seen, info) VALUES ($1, $2, $3, $4) ON CONFLICT (service) DO UPDATE SET version = EXCLUDED.version, last_seen = EXCLUDED.last_seen, info = EXCLUDED.info;",
+        "options": {
+          "queryReplacement": "={{ ['simulation', $workflow.name, $now.toUTC().toISO(), 'workflow ' + $workflow.id] }}"
+        }
+      },
+      "id": "4ecdc14d-cfad-424b-9504-59f3f660d7d3",
+      "name": "Catat Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -480,
+        1264
+      ],
+      "alwaysOutputData": true,
+      "notesInFlow": true,
+      "credentials": {
+        "postgres": {
+          "id": "JmT9Q1AStzgSohYR",
+          "name": "NEON - MailGate DB"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "v2.1: versi & waktu aktif terakhir -> mailgate.service_status (simulation)."
+    },
+    {
+      "parameters": {
+        "events": [
+          "activate",
+          "update",
+          "init"
+        ]
+      },
+      "id": "7123e7a7-2494-4378-9c62-1e4d6ddf3175",
+      "name": "Saat Publish / Aktif",
+      "type": "n8n-nodes-base.n8nTrigger",
+      "typeVersion": 1,
+      "position": [
+        -768,
+        1264
+      ],
+      "notesInFlow": true,
+      "notes": "v2.4: catat status saat workflow di-publish/diaktifkan, diubah, atau n8n start."
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Mulai Simulasi": {
+      "main": [
+        [
+          {
+            "node": "Config Simulasi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Simulasi": {
+      "main": [
+        [
+          {
+            "node": "Cek Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cek Token": {
+      "main": [
+        [
+          {
+            "node": "Config Simulasi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config Simulasi": {
+      "main": [
+        [
+          {
+            "node": "Data Log Mulai",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Log Mulai": {
+      "main": [
+        [
+          {
+            "node": "Log Mulai",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Mulai": {
+      "main": [
+        [
+          {
+            "node": "Baca Partners",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baca Partners": {
+      "main": [
+        [
+          {
+            "node": "Baca Customers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baca Customers": {
+      "main": [
+        [
+          {
+            "node": "Cek Data Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cek Data Sheet": {
+      "main": [
+        [
+          {
+            "node": "Data Siap?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Siap?": {
+      "main": [
+        [
+          {
+            "node": "Customer Kirim 001 (CC cc_1, cc_2)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Data Log Gagal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Log Gagal": {
+      "main": [
+        [
+          {
+            "node": "Log Gagal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Gagal": {
+      "main": [
+        [
+          {
+            "node": "Hentikan Simulasi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Progres": {
+      "main": [
+        [
+          {
+            "node": "Log Progres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Log Error": {
+      "main": [
+        [
+          {
+            "node": "Log Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Error": {
+      "main": [
+        [
+          {
+            "node": "Hentikan Simulasi (Langkah Gagal)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customer Kirim 001 (CC cc_1, cc_2)": {
+      "main": [
+        [
+          {
+            "node": "Data Progres",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Tunggu Partner 001",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tunggu Partner 001": {
+      "main": [
+        [
+          {
+            "node": "Cari Email Partner 001",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cari Email Partner 001": {
+      "main": [
+        [
+          {
+            "node": "Cek Partner 001",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cek Partner 001": {
+      "main": [
+        [
+          {
+            "node": "Ketemu Partner 001?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Data Log Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ketemu Partner 001?": {
+      "main": [
+        [
+          {
+            "node": "Data Progres",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Partner Balas 002",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tunggu Partner 001",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Partner Balas 002": {
+      "main": [
+        [
+          {
+            "node": "Data Progres",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Tunggu Customer 002",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tunggu Customer 002": {
+      "main": [
+        [
+          {
+            "node": "Cari Email Customer 002",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cari Email Customer 002": {
+      "main": [
+        [
+          {
+            "node": "Cek Customer 002",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cek Customer 002": {
+      "main": [
+        [
+          {
+            "node": "Ketemu Customer 002?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Data Log Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ketemu Customer 002?": {
+      "main": [
+        [
+          {
+            "node": "Data Progres",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Customer Balas 003",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tunggu Customer 002",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customer Balas 003": {
+      "main": [
+        [
+          {
+            "node": "Data Progres",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Tunggu Partner 003",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tunggu Partner 003": {
+      "main": [
+        [
+          {
+            "node": "Cari Email Partner 003",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cari Email Partner 003": {
+      "main": [
+        [
+          {
+            "node": "Cek Partner 003",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cek Partner 003": {
+      "main": [
+        [
+          {
+            "node": "Ketemu Partner 003?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Data Log Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ketemu Partner 003?": {
+      "main": [
+        [
+          {
+            "node": "Data Progres",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Partner Balas 004",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tunggu Partner 003",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Partner Balas 004": {
+      "main": [
+        [
+          {
+            "node": "Data Progres",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Tunggu Customer 004",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tunggu Customer 004": {
+      "main": [
+        [
+          {
+            "node": "Cari Email Customer 004",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cari Email Customer 004": {
+      "main": [
+        [
+          {
+            "node": "Cek Customer 004",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cek Customer 004": {
+      "main": [
+        [
+          {
+            "node": "Ketemu Customer 004?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Data Log Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ketemu Customer 004?": {
+      "main": [
+        [
+          {
+            "node": "Data Progres",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Customer Balas 005",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tunggu Customer 004",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customer Balas 005": {
+      "main": [
+        [
+          {
+            "node": "Data Progres",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Tunggu Partner 005",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tunggu Partner 005": {
+      "main": [
+        [
+          {
+            "node": "Cari Email Partner 005",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cari Email Partner 005": {
+      "main": [
+        [
+          {
+            "node": "Cek Partner 005",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cek Partner 005": {
+      "main": [
+        [
+          {
+            "node": "Ketemu Partner 005?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Data Log Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ketemu Partner 005?": {
+      "main": [
+        [
+          {
+            "node": "Data Progres",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Partner Balas 006",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tunggu Partner 005",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Partner Balas 006": {
+      "main": [
+        [
+          {
+            "node": "Data Progres",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Tunggu Customer 006",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tunggu Customer 006": {
+      "main": [
+        [
+          {
+            "node": "Cari Email Customer 006",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cari Email Customer 006": {
+      "main": [
+        [
+          {
+            "node": "Cek Customer 006",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cek Customer 006": {
+      "main": [
+        [
+          {
+            "node": "Ketemu Customer 006?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Data Log Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ketemu Customer 006?": {
+      "main": [
+        [
+          {
+            "node": "Data Progres",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Tunggu Partner Tutup",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tunggu Customer 006",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tunggu Partner Tutup": {
+      "main": [
+        [
+          {
+            "node": "Cari Email Partner Tutup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cari Email Partner Tutup": {
+      "main": [
+        [
+          {
+            "node": "Cek Partner Tutup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cek Partner Tutup": {
+      "main": [
+        [
+          {
+            "node": "Ketemu Partner Tutup?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Data Log Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ketemu Partner Tutup?": {
+      "main": [
+        [
+          {
+            "node": "Data Progres",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Tunggu Sheet Tersimpan",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tunggu Partner Tutup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tunggu Sheet Tersimpan": {
+      "main": [
+        [
+          {
+            "node": "Data Progres",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Baca Threads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baca Threads": {
+      "main": [
+        [
+          {
+            "node": "Baca Guest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baca Guest": {
+      "main": [
+        [
+          {
+            "node": "Baca Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baca Messages": {
+      "main": [
+        [
+          {
+            "node": "Laporan Hasil",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Laporan Hasil": {
+      "main": [
+        [
+          {
+            "node": "Data Log Selesai",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Log Selesai": {
+      "main": [
+        [
+          {
+            "node": "Log Selesai",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Heartbeat (30 menit)": {
+      "main": [
+        [
+          {
+            "node": "Catat Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Saat Publish / Aktif": {
+      "main": [
+        [
+          {
+            "node": "Catat Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "a64b9465-27fe-4561-a387-4c0ba2476cdf",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "aa1ae68362ce3e30ee1c69fed3b7348514d429c0c7088519f169a803ccb44cc6"
+  },
+  "nodeGroups": [],
+  "id": "jBYQiHYTYGW4soCx",
+  "tags": []
+}
